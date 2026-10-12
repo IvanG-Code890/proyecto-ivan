@@ -1,0 +1,5 @@
+# Finales de línea fijados en el repositorio, sea cual sea el PC que lo clone:
+# LF para todo (se ejecuta en Linux) y CRLF solo para los scripts de Windows
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf

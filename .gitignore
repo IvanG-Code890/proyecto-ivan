@@ -1,0 +1,12 @@
+# Estado local y secretos de las herramientas: nunca se suben
+.vagrant/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.pem
+kubeconfig-*.yaml
+
+# Notas y configuración personal de Claude Code: no forman parte de la entrega
+notas/
+CLAUDE.local.md
+.claude/settings.local.json
