@@ -20,7 +20,13 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 
 ## Cómo usar este repositorio
 
-1. Clona el repositorio con `git clone <URL de este repositorio>` y entra en su carpeta.
+1. Clona el repositorio y entra en su carpeta:
+
+   ```bash
+   git clone https://github.com/IvanG-Code890/proyecto-ivan.git
+   cd proyecto-ivan
+   ```
+
 2. Entra en la carpeta de la parte y sigue su `README.md`. Todos los comandos se lanzan desde esa carpeta.
 3. Levanta **una parte cada vez** y para la anterior antes de seguir (`vagrant halt` o `docker compose down`): todas juntas no caben en memoria.
 
