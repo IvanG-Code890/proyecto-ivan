@@ -1,0 +1,57 @@
+# Proyecto parte 1 - Ivan
+Vagrant.configure("2") do |config|
+  config.vm.box = "ubuntu/focal64"
+  config.vm.box_version = "20240821.0.1"   # versión probada: la misma en casa y en clase
+  config.vm.boot_timeout = 600   # VirtualBox sobre Hyper-V arranca lento
+
+  # ---------- Máquina 1: base de datos ----------
+  config.vm.define "BBDDivan" do |bbdd|
+    bbdd.vm.hostname = "servidorBBDDivan"
+    bbdd.vm.network "private_network", ip: "192.168.56.31"
+    bbdd.vm.network "forwarded_port", guest: 3306, host: 33060
+    bbdd.vm.provider "virtualbox" do |vb|
+      vb.name   = "BBDDivan"     # nombre visible en VirtualBox
+      vb.memory = 2048
+      vb.cpus   = 2
+    end
+    bbdd.vm.provision "shell", inline: <<-SHELL
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y python3-pip
+    SHELL
+  end
+
+  # ---------- Máquina 2: WEB0 ----------
+  config.vm.define "WEB0ivan" do |web0|
+    web0.vm.hostname = "servidorWebivan"
+    web0.vm.network "private_network", ip: "192.168.56.32"
+    web0.vm.network "forwarded_port", guest: 80, host: 8080
+    web0.vm.provider "virtualbox" do |vb|
+      vb.name   = "WEB0ivan"
+      vb.memory = 1024
+      vb.cpus   = 2
+    end
+    web0.vm.provision "shell", inline: <<-SHELL
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y default-jre
+    SHELL
+  end
+
+  # ---------- Máquina 3: WEB1 ----------
+  config.vm.define "WEB1ivan" do |web1|
+    web1.vm.hostname = "servidorWeb2ivan"
+    web1.vm.network "private_network", ip: "192.168.56.33"
+    web1.vm.network "forwarded_port", guest: 80, host: 9090
+    web1.vm.provider "virtualbox" do |vb|
+      vb.name   = "WEB1ivan"
+      vb.memory = 2048
+      vb.cpus   = 2
+    end
+    web1.vm.provision "shell", inline: <<-SHELL
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" full-upgrade
+    SHELL
+  end
+end
