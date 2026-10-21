@@ -1,7 +1,7 @@
 # Proyecto parte 1 - Ivan
 Vagrant.configure("2") do |config|
   config.vm.box = "ubuntu/focal64"
-  config.vm.box_version = "20240821.0.1"   # versión probada: la misma en casa y en clase
+  config.vm.box_version = "20240821.0.1"   # versión fijada: la misma en casa y en clase
   config.vm.boot_timeout = 600   # VirtualBox sobre Hyper-V arranca lento
 
   # ---------- Máquina 1: base de datos ----------

@@ -70,12 +70,20 @@ En casa todo se ha desarrollado en Windows 11 con WSL 2 (Ubuntu 24.04). El objet
 | Ansible (parte 3) | ansible-core 2.16, el de Ubuntu 24.04. | ansible-core 2.20 o posterior ya no gestiona las VMs `focal`, que llevan Python 3.8. En ese caso, la parte 3 explica cómo usar una versión anterior en un entorno virtual. |
 | Datos de PostgreSQL (parte 5) | `$HOME/datos-postgressql` del usuario de WSL. | `$HOME/datos-postgressql` del usuario del aula. Si Compose se lanza con `sudo`, la carpeta puede acabar en la home de root. |
 | Docker Hub | Descargas desde la IP de casa. | Toda el aula comparte IP y Docker Hub limita las descargas sin sesión. |
+| Permisos de los archivos | Se crean legibles para todos. | Se crean sin lectura para otros usuarios (`umask 027`), y dentro de los contenedores nginx, Apache y PostgreSQL no podrían leerlos. Se arregla una vez por PC: paso 1 de la lista siguiente. |
 
 ### Antes de empezar en clase
 
-1. `docker login` con una cuenta de Docker Hub, antes de construir o levantar nada.
-2. Una parte cada vez: para la anterior antes de levantar la siguiente.
-3. Si los PC conservan los datos entre días, adelanta las descargas grandes: `vagrant box add ubuntu/focal64` para las partes 1 y 3, y `docker compose pull` y `docker compose build` en las carpetas de las partes 4 y 5.
+1. Nada más clonar, abre la lectura del proyecto a todos los usuarios. Basta una vez por PC. Desde la raíz del repositorio:
+
+   ```bash
+   chmod -R o+rX . && find . -type d -exec setfacl -m d:o::rx {} +
+   ```
+
+   `chmod` da lectura a lo que ya existe (y paso a las carpetas). `setfacl` deja en cada carpeta una ACL por defecto, para que los archivos que se creen después nazcan ya con lectura para todos, aunque la `umask` del aula diga lo contrario. Si no está instalado: `sudo apt install acl`.
+2. `docker login` con una cuenta de Docker Hub, antes de construir o levantar nada.
+3. Una parte cada vez: para la anterior antes de levantar la siguiente.
+4. Si los PC conservan los datos entre días, adelanta las descargas grandes: `vagrant box add ubuntu/focal64 --box-version 20240821.0.1 --provider virtualbox` para las partes 1 y 3, y `docker compose pull` y `docker compose build` en las carpetas de las partes 4 y 5.
 
 ## Estructura
 

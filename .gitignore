@@ -6,6 +6,9 @@
 *.pem
 kubeconfig-*.yaml
 
+# Registro de la consola que las boxes ubuntu/* de Vagrant escriben en la carpeta de la parte al arrancar
+*-cloudimg-console.log
+
 # Notas y configuración personal de Claude Code: no forman parte de la entrega
 notas/
 CLAUDE.local.md
