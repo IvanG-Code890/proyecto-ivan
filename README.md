@@ -10,7 +10,7 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 
 | Parte | Carpeta | Qué hace | Puntos | Estado |
 | --- | --- | --- | --- | --- |
-| 1 | [1-vagrant](1-vagrant/README.md) | Tres VMs `ubuntu/focal64` con Vagrant: BBDDivan, WEB0ivan y WEB1ivan | 1 | Pendiente |
+| 1 | [1-vagrant](1-vagrant/README.md) | Tres VMs `ubuntu/focal64` con Vagrant: BBDDivan, WEB0ivan y WEB1ivan | 1 | Hecha |
 | 2 | [2-terraform](2-terraform/README.md) | Tres máquinas Linux con Terraform en AWS o Proxmox: BBDDivan, WEB2ivan y WEB3ivan | 1 | Pendiente |
 | 3 | [3-ansible](3-ansible/README.md) | Playbook sobre WEB0ivan y WEB1ivan: usuario `ivan`, nginx en lugar de apache2 y `ejemplo.html` | 1 | Pendiente |
 | 4 | [4-balanceador](4-balanceador/README.md) | Balanceador nginx delante de un Apache (`ivan1`) y un nginx (`ivan2`) con Docker Compose | 1 | Pendiente |
