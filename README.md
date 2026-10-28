@@ -12,7 +12,7 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | --- | --- | --- | --- | --- |
 | 1 | [1-vagrant](1-vagrant/README.md) | Tres VMs `ubuntu/focal64` con Vagrant: BBDDivan, WEB0ivan y WEB1ivan | 1 | Hecha |
 | 2 | [2-terraform](2-terraform/README.md) | Tres máquinas Linux con Terraform en AWS o Proxmox: BBDDivan, WEB2ivan y WEB3ivan | 1 | Pendiente |
-| 3 | [3-ansible](3-ansible/README.md) | Playbook sobre WEB0ivan y WEB1ivan: usuario `ivan`, nginx en lugar de apache2 y `ejemplo.html` | 1 | Pendiente |
+| 3 | [3-ansible](3-ansible/README.md) | Playbook sobre WEB0ivan y WEB1ivan: usuario `ivan`, nginx en lugar de apache2 y `ejemplo.html` | 1 | Hecha |
 | 4 | [4-balanceador](4-balanceador/README.md) | Balanceador nginx delante de un Apache (`ivan1`) y un nginx (`ivan2`) con Docker Compose | 1 | Pendiente |
 | 5 | [5-efk-php](5-efk-php/README.md) | Siete contenedores: PostgreSQL, Adminer, Apache, PHP, Fluentd, Elasticsearch y Kibana | 2 | Pendiente |
 | 6 | [6-kubernetes](6-kubernetes/README.md) | PostgreSQL, Adminer, Apache y PHP en Kubernetes, con volúmenes persistentes y secretos | 2 | Pendiente |
@@ -67,7 +67,7 @@ En casa todo se ha desarrollado en Windows 11 con WSL 2 (Ubuntu 24.04). El objet
 | Vagrant y VirtualBox | Instalados en Windows. Desde WSL se lanzan con `powershell.exe -Command "vagrant up"` dentro de la carpeta de la parte. VirtualBox comparte el hipervisor de Windows con WSL 2 y va más lento. | `vagrant up` desde la terminal, dentro de la carpeta de la parte. VirtualBox nativo. |
 | Docker y Compose | Docker Desktop con integración en WSL: `docker compose`, sin `sudo`. | Docker Engine: puede necesitar `sudo`, y Compose puede ser `docker-compose`, con guion. Los README dan las dos formas. |
 | Kubernetes (parte 6) | El Kubernetes de Docker Desktop. | kind; las imágenes se cargan en el cluster con `kind load docker-image`. En los dos sitios se entra con `kubectl port-forward`. |
-| Ansible (parte 3) | ansible-core 2.16, el de Ubuntu 24.04. | ansible-core 2.20 o posterior ya no gestiona las VMs `focal`, que llevan Python 3.8. En ese caso, la parte 3 explica cómo usar una versión anterior en un entorno virtual. |
+| Ansible (parte 3) | ansible-core 2.16, el de Ubuntu 24.04. | ansible-core 2.17 en pcciberA-09, que funciona. La 2.20 o posterior ya no gestiona las VMs `focal`, que llevan Python 3.8: en ese caso, la parte 3 explica cómo usar una versión anterior en un entorno virtual. |
 | Datos de PostgreSQL (parte 5) | `$HOME/datos-postgressql` del usuario de WSL. | `$HOME/datos-postgressql` del usuario del aula. Si Compose se lanza con `sudo`, la carpeta puede acabar en la home de root. |
 | Docker Hub | Descargas desde la IP de casa. | Toda el aula comparte IP y Docker Hub limita las descargas sin sesión. |
 | Permisos de los archivos | Se crean legibles para todos. | Se crean sin lectura para otros usuarios (`umask 027`), y dentro de los contenedores nginx, Apache y PostgreSQL no podrían leerlos. Se arregla una vez por PC: paso 1 de la lista siguiente. |

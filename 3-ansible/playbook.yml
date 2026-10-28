@@ -1,0 +1,65 @@
+---
+# Parte 3 - Ivan: configura los servidores web WEB0ivan y WEB1ivan
+- name: Configurar los servidores web de Ivan
+  hosts: web
+  become: true
+  vars:
+    usuario: ivan
+
+  tasks:
+    - name: Crear el usuario {{ usuario }}
+      ansible.builtin.user:
+        name: "{{ usuario }}"
+        shell: /bin/bash
+        create_home: true
+        state: present
+
+    # Antes de instalar nginx: si apache2 ocupa el puerto 80, nginx no arranca
+    - name: Desinstalar apache2
+      ansible.builtin.apt:
+        name: apache2
+        state: absent
+        purge: true
+        autoremove: true
+
+    - name: Instalar nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Arrancar nginx y habilitarlo al inicio
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Comprobar que nginx responde en el puerto 80
+      ansible.builtin.uri:
+        url: http://localhost/
+        status_code: 200
+      register: respuesta
+
+    - name: Mostrar el resultado de la comprobación
+      ansible.builtin.debug:
+        msg: "nginx responde con HTTP {{ respuesta.status }} en {{ inventory_hostname }}"
+
+    - name: Crear /var/www/html/app con permisos 755
+      ansible.builtin.file:
+        path: /var/www/html/app
+        state: directory
+        mode: "0755"
+
+    - name: Copiar ejemplo.html
+      ansible.builtin.copy:
+        src: ejemplo.html
+        dest: /var/www/html/app/ejemplo.html
+        mode: "0644"
+
+    - name: Comprobar que nginx sirve ejemplo.html con el nombre del autor
+      ansible.builtin.uri:
+        url: http://localhost/app/ejemplo.html
+        return_content: true
+      register: pagina
+      failed_when: "'Ivan Gastineau Laine' not in pagina.content"

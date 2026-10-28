@@ -1,0 +1,10 @@
+# Parte 3 - Ivan: inventario con las VMs web de la parte 1 (Vagrant)
+[web]
+WEB0ivan ansible_host=192.168.56.32 ansible_ssh_private_key_file=~/.ssh/vagrant/web0ivan
+WEB1ivan ansible_host=192.168.56.33 ansible_ssh_private_key_file=~/.ssh/vagrant/web1ivan
+
+[web:vars]
+ansible_user=vagrant
+ansible_python_interpreter=/usr/bin/python3
+# Las VMs se recrean y cambian de clave de host: no la guardamos ni la comprobamos
+ansible_ssh_common_args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
