@@ -1,0 +1,43 @@
+# Proyecto parte 2 - Ivan: variables (lo que cambia de un Proxmox a otro)
+
+variable "proxmox_api_token" {
+  description = "Token de la API de Proxmox: usuario@realm!id=secreto. Va en terraform.tfvars, que no se sube"
+  type        = string
+  sensitive   = true
+}
+
+variable "proxmox_endpoint" {
+  description = "URL de la API de Proxmox"
+  type        = string
+  default     = "https://172.16.90.200:8006/"
+}
+
+variable "proxmox_node" {
+  description = "Nodo de Proxmox donde se crean las VMs"
+  type        = string
+  default     = "pve"
+}
+
+variable "template_id" {
+  description = "ID de la plantilla Ubuntu con cloud-init que se clona"
+  type        = number
+  default     = 500
+}
+
+variable "gateway" {
+  description = "Puerta de enlace de la red de las VMs (vmbr0)"
+  type        = string
+  default     = "172.16.90.2"
+}
+
+variable "ssh_public_key" {
+  description = "Clave pública que cloud-init mete en el usuario ubuntu de cada VM"
+  type        = string
+  default     = "~/.ssh/id_rsa.pub"
+}
+
+variable "ssh_private_key" {
+  description = "Clave privada con la que Terraform entra por SSH (remote-exec)"
+  type        = string
+  default     = "~/.ssh/id_rsa"
+}

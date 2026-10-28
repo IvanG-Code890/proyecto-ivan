@@ -1,0 +1,3 @@
+# Copia este archivo a terraform.tfvars y pon tu token (terraform.tfvars está en el .gitignore):
+#   cp terraform.tfvars.example terraform.tfvars && chmod 600 terraform.tfvars
+proxmox_api_token = "usuario@pve!nombre-del-token=00000000-0000-0000-0000-000000000000"

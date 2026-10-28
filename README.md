@@ -11,7 +11,7 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | Parte | Carpeta | Qué hace | Puntos | Estado |
 | --- | --- | --- | --- | --- |
 | 1 | [1-vagrant](1-vagrant/README.md) | Tres VMs `ubuntu/focal64` con Vagrant: BBDDivan, WEB0ivan y WEB1ivan | 1 | Hecha |
-| 2 | [2-terraform](2-terraform/README.md) | Tres máquinas Linux con Terraform en AWS o Proxmox: BBDDivan, WEB2ivan y WEB3ivan | 1 | Pendiente |
+| 2 | [2-terraform](2-terraform/README.md) | Tres máquinas Linux con Terraform en Proxmox: BBDDivan, WEB2ivan y WEB3ivan | 1 | Hecha |
 | 3 | [3-ansible](3-ansible/README.md) | Playbook sobre WEB0ivan y WEB1ivan: usuario `ivan`, nginx en lugar de apache2 y `ejemplo.html` | 1 | Hecha |
 | 4 | [4-balanceador](4-balanceador/README.md) | Balanceador nginx delante de un Apache (`ivan1`) y un nginx (`ivan2`) con Docker Compose | 1 | Pendiente |
 | 5 | [5-efk-php](5-efk-php/README.md) | Siete contenedores: PostgreSQL, Adminer, Apache, PHP, Fluentd, Elasticsearch y Kibana | 2 | Pendiente |
@@ -56,7 +56,7 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | kubectl | 6 | 1.34.1 |
 | Cluster Kubernetes local | 6 | El de Docker Desktop en casa; kind en clase |
 
-**Cuentas:** Docker Hub, para las imágenes de la parte 6 y para el `docker login` en clase, y acceso a AWS o Proxmox para la parte 2. Ninguna credencial está en el repositorio: se configuran en la terminal de cada PC.
+**Cuentas:** Docker Hub, para las imágenes de la parte 6 y para el `docker login` en clase, y un token de la API del Proxmox del aula para la parte 2. Ninguna credencial está en el repositorio: se configuran en la terminal de cada PC.
 
 ## Casa (Windows) y clase (Linux MAX)
 
