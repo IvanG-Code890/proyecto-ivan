@@ -1,0 +1,25 @@
+# Parte 4 - Ivan: balanceador nginx delante de un Apache (ivan1) y un nginx (ivan2)
+services:
+  ivan1:
+    build: ./apache
+    container_name: ivan1
+
+  ivan2:
+    build: ./nginx
+    container_name: ivan2
+
+  balanceador:
+    build: ./balanceador
+    container_name: balanceador
+    ports:
+      - "8000:80"
+    # nginx busca las IP de ivan1 e ivan2 al arrancar y se cae si no existen.
+    # restart: si un "docker compose up" de todo el proyecto vuelve a crear uno de ellos
+    # (y puede cambiar su IP), Compose reinicia también el balanceador
+    depends_on:
+      ivan1:
+        condition: service_started
+        restart: true
+      ivan2:
+        condition: service_started
+        restart: true
