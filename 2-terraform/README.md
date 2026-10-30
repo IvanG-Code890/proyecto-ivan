@@ -118,7 +118,9 @@ Esto es lo que salió en clase (28/10/2026):
 terraform destroy            # borra las tres VMs (pide escribir "yes")
 ```
 
-Para dejarlas como están, basta con apagar la VM de VMware del Proxmox (en VMware: *Power → Shut Down Guest*). Al volver a encenderla, las VMs arrancan solas.
+Para dejarlas como están, basta con apagar el Proxmox desde el propio Proxmox: en la web, nodo `pve` → botón *Shutdown*. Apaga primero sus VMs y después el nodo, y la VM de VMware se queda apagada. Al volver a encenderlo, las VMs arrancan solas.
+
+El apagado ordenado de VMware (*Shut Down Guest* o `vmrun stop … soft`) no sirve: necesita VMware Tools dentro de la VM, y el Proxmox no las tiene (`Error: The VMware Tools are not running`). No conviene apagarlo de golpe (*Power Off*), porque es como quitarle la corriente y se pueden estropear los discos.
 
 El estado (`terraform.tfstate`) solo existe en el PC donde se lanzó el `apply`: no se sube al repositorio. En otro PC u otro Proxmox, las VMs se crean de cero con `terraform init` y `terraform apply`.
 
