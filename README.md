@@ -14,7 +14,7 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | 2 | [2-terraform](2-terraform/README.md) | Tres máquinas Linux con Terraform en Proxmox: BBDDivan, WEB2ivan y WEB3ivan | 1 | Hecha |
 | 3 | [3-ansible](3-ansible/README.md) | Playbook sobre WEB0ivan y WEB1ivan: usuario `ivan`, nginx en lugar de apache2 y `ejemplo.html` | 1 | Hecha |
 | 4 | [4-balanceador](4-balanceador/README.md) | Balanceador nginx delante de un Apache (`ivan1`) y un nginx (`ivan2`) con Docker Compose | 1 | Hecha |
-| 5 | [5-efk-php](5-efk-php/README.md) | Siete contenedores: PostgreSQL, Adminer, Apache, PHP, Fluentd, Elasticsearch y Kibana | 2 | Pendiente |
+| 5 | [5-efk-php](5-efk-php/README.md) | Siete contenedores: PostgreSQL, Adminer, Apache, PHP, Fluentd, Elasticsearch y Kibana | 2 | Hecha |
 | 6 | [6-kubernetes](6-kubernetes/README.md) | PostgreSQL, Adminer, Apache y PHP en Kubernetes, con volúmenes persistentes y secretos | 2 | Pendiente |
 | 7 | [7-cluster](7-cluster/README.md) | Cluster Kubernetes de tres VMs desplegado de forma automatizada, con el usuario `ivan` | 2 | Pendiente |
 

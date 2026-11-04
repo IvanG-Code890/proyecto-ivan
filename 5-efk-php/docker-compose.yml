@@ -1,0 +1,130 @@
+# Parte 5 - Ivan: app PHP con PostgreSQL y Adminer; los logs de Apache van por Fluentd a Elasticsearch y Kibana
+services:
+  # 1. Base de datos: usuario root con clave1 y base ivan
+  postgres:
+    image: postgres:17.9-trixie
+    container_name: postgres
+    # En clase, Docker usa userns-remap: el root del contenedor no es root en el PC y no
+    # podría preparar $HOME/datos-postgressql. Este servicio se salta esa traducción
+    userns_mode: host
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: clave1
+      POSTGRES_DB: ivan
+    volumes:
+      - ${HOME}/datos-postgressql:/var/lib/postgresql/data
+      # Solo se ejecuta la primera vez, con la carpeta de datos vacía
+      - ./Productos.sql:/docker-entrypoint-initdb.d/Productos.sql:ro
+    # Sano cuando acepta conexiones por la red: mientras ejecuta Productos.sql solo escucha en un socket local
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "root", "-d", "ivan"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 2. Adminer: en el formulario se elige PostgreSQL; el servidor ya sale relleno
+  adminer:
+    image: adminer:5.5.1
+    container_name: adminer
+    ports:
+      - "9091:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    depends_on:
+      - postgres
+
+  # 3. Apache en el 9092: pasa los .php a php:9000 y sus logs a Fluentd
+  apache:
+    build:
+      context: .
+      dockerfile: apache/Dockerfile
+    container_name: apache
+    ports:
+      - "9092:80"
+    # Los logs no los envía el contenedor, sino el motor de Docker desde el PC:
+    # por eso la dirección es la del PC, donde Fluentd publica el 24224
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        # Sin esto, si Fluentd todavía no escucha, Apache no llega a arrancar
+        fluentd-async: "true"
+        # Fluentd confirma cada envío; sin confirmación, Docker lo reenvía. Sin esto se pierden
+        # los logs enviados mientras Fluentd no escucha: docker-proxy acepta la conexión y los tira
+        fluentd-request-ack: "true"
+        tag: apache
+    depends_on:
+      php:
+        condition: service_started
+      # Sano cuando escucha de verdad, para no perder los mensajes de arranque de Apache
+      fluentd:
+        condition: service_healthy
+
+  # 4. PHP-FPM con la app. Sin "ports": solo se llega desde la red interna, a través de Apache
+  php:
+    build:
+      context: .
+      dockerfile: php/Dockerfile
+    container_name: php
+    # Las lee index.php con getenv()
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ivan
+      DB_USER: root
+      DB_PASSWORD: clave1
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # 5. Fluentd: recibe los logs de Apache y los guarda en Elasticsearch
+  fluentd:
+    build: ./fluentd
+    container_name: fluentd
+    # Solo en 127.0.0.1: lo usa el Docker de este PC, no hace falta abrirlo a la red del aula
+    ports:
+      - "127.0.0.1:24224:24224"
+    # Sano cuando el 24224 acepta conexiones dentro del contenedor (Ruby viene en la imagen)
+    healthcheck:
+      test: ["CMD", "ruby", "-rsocket", "-e", "TCPSocket.new('127.0.0.1', 24224).close"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    # El plugin pregunta la versión a Elasticsearch al arrancar: tiene que estar ya en marcha
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  # 6. Elasticsearch: un solo nodo y sin seguridad (contraseñas y TLS), como en la documentación de Fluentd
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.24
+    container_name: elasticsearch
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      # Sin mmap no necesita vm.max_map_count=262144: en clase vale 65530 y cambiarlo pide sudo
+      node.store.allow_mmap: "false"
+      # Sin límite, calcula su memoria a partir de toda la RAM del PC
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    volumes:
+      - esdatos:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # 7. Kibana en el 5601, conectado a Elasticsearch
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.19.24
+    container_name: kibana
+    ports:
+      - "5601:5601"
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+volumes:
+  esdatos:
