@@ -1,0 +1,9 @@
+# Parte 6 - Ivan: cluster kind de un nodo, con la versión de Kubernetes fijada
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: ivan
+nodes:
+  - role: control-plane
+    # La imagen por defecto de kind v0.33.0 (Kubernetes 1.37.0), fijada con su sha256
+    # como recomiendan sus notas de la versión: así cualquier PC crea el mismo cluster
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
