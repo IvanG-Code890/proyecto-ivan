@@ -1,0 +1,48 @@
+# Proyecto parte 7 - cluster Kubernetes de tres VMs con kubeadm - Ivan
+# Un solo "vagrant up" crea el master y los dos workers y deja el cluster listo, con el usuario ivan.
+# Las VMs se crean en orden: el master deja en generado/ (ignorada por git) lo que necesitan los workers.
+
+USUARIO = "ivan"
+
+# Versiones fijadas, las mismas en los tres nodos. Llegan a los scripts como variables de entorno.
+VERSIONES = {
+  "K8S_VERSION"        => "1.37.2",                       # plano de control (kubeadm init)
+  "K8S_PAQUETE"        => "1.37.2-1.1",                   # kubeadm, kubelet y kubectl de pkgs.k8s.io
+  "CONTAINERD_PAQUETE" => "2.4.2-4~ubuntu.22.04~jammy",   # containerd.io del repositorio de Docker
+  "FLANNEL_VERSION"    => "0.28.10",                      # red de pods
+}
+
+NODOS = [
+  { nombre: "k8s-master-ivan",  ip: "192.168.56.41", memoria: 3072, rol: "master" },
+  { nombre: "k8s-worker1-ivan", ip: "192.168.56.42", memoria: 2048, rol: "worker" },
+  { nombre: "k8s-worker2-ivan", ip: "192.168.56.43", memoria: 2048, rol: "worker" },
+]
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "ubuntu/jammy64"
+  config.vm.box_version = "20241002.0.0"   # versión fijada: la misma en casa y en clase
+  config.vm.boot_timeout = 600   # VirtualBox sobre Hyper-V arranca lento
+
+  NODOS.each do |n|
+    config.vm.define n[:nombre] do |nodo|
+      nodo.vm.hostname = n[:nombre]   # Kubernetes lo usa como nombre del nodo: en minúsculas
+      nodo.vm.network "private_network", ip: n[:ip]
+      nodo.vm.provider "virtualbox" do |vb|
+        vb.name   = n[:nombre]   # nombre visible en VirtualBox
+        vb.memory = n[:memoria]
+        vb.cpus   = 2            # kubeadm exige 2 CPUs en el master
+      end
+
+      # 1) Usuario Linux ivan, en los tres nodos
+      nodo.vm.provision "usuario", type: "shell", path: "scripts/usuario.sh", args: [USUARIO]
+      # 2) Lo común a todos los nodos: containerd, kubeadm, kubelet y kubectl
+      nodo.vm.provision "comun", type: "shell", path: "scripts/comun.sh", args: [n[:ip]], env: VERSIONES
+      # 3) El master crea el cluster; los workers se unen a él
+      if n[:rol] == "master"
+        nodo.vm.provision "master", type: "shell", path: "scripts/master.sh", args: [n[:ip], USUARIO], env: VERSIONES
+      else
+        nodo.vm.provision "worker", type: "shell", path: "scripts/worker.sh", args: [USUARIO]
+      end
+    end
+  end
+end

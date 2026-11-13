@@ -1,0 +1,60 @@
+# Permisos del usuario de Kubernetes ivan: el del certificado con CN=ivan que crea scripts/master.sh.
+# - En su namespace "ivan": administrador (crea, cambia y borra pods, deployments, servicios, secretos...).
+# - En todo el cluster: solo lectura (sin ver secretos) y ver los nodos.
+# No puede borrar nodos, ni tocar kube-system, ni darse más permisos.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ivan
+---
+# Administrador en su namespace (ClusterRole "admin", que trae Kubernetes)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ivan-admin
+  namespace: ivan
+subjects:
+  - kind: User
+    name: ivan
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: admin
+  apiGroup: rbac.authorization.k8s.io
+---
+# Lectura en todos los namespaces (ClusterRole "view", que trae Kubernetes; no incluye los secretos)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ivan-view
+subjects:
+  - kind: User
+    name: ivan
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: view
+  apiGroup: rbac.authorization.k8s.io
+---
+# Los nodos no están en "view" porque no pertenecen a ningún namespace: un rol propio para verlos
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ver-nodos
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ivan-ver-nodos
+subjects:
+  - kind: User
+    name: ivan
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: ver-nodos
+  apiGroup: rbac.authorization.k8s.io

@@ -16,7 +16,7 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | 4 | [4-balanceador](4-balanceador/README.md) | Balanceador nginx delante de un Apache (`ivan1`) y un nginx (`ivan2`) con Docker Compose | 1 | Hecha |
 | 5 | [5-efk-php](5-efk-php/README.md) | Siete contenedores: PostgreSQL, Adminer, Apache, PHP, Fluentd, Elasticsearch y Kibana | 2 | Hecha |
 | 6 | [6-kubernetes](6-kubernetes/README.md) | PostgreSQL, Adminer, Apache y PHP en Kubernetes, con volúmenes persistentes y secretos | 2 | Hecha |
-| 7 | [7-cluster](7-cluster/README.md) | Cluster Kubernetes de tres VMs desplegado de forma automatizada, con el usuario `ivan` | 2 | Pendiente |
+| 7 | [7-cluster](7-cluster/README.md) | Cluster Kubernetes de tres VMs con Vagrant y kubeadm, con el usuario `ivan` en Linux y en Kubernetes | 2 | Hecha |
 
 ## Cómo usar este repositorio
 
@@ -36,7 +36,7 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | Parte 4: tres contenedores | Menos de 0,5 GB |
 | Parte 5: siete contenedores (Elasticsearch y Kibana son los que más ocupan) | 3–4 GB |
 | Parte 6: Kubernetes con cuatro pods | 2–3 GB |
-| Parte 7: tres VMs del cluster | 5 GB |
+| Parte 7: tres VMs del cluster | 7 GB |
 
 ## Requisitos
 
@@ -55,6 +55,7 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | Docker Compose | 4 y 5 | 2.40.2 |
 | kubectl | 6 | 1.37.2 (en clase) |
 | Cluster Kubernetes local | 6 | kind 0.33.0, con Kubernetes 1.37.0 (en clase) |
+| Cluster Kubernetes en VMs | 7 | kubeadm 1.37.2 en `ubuntu/jammy64` 20241002.0.0, con containerd 2.4.2 y Flannel 0.28.10 (en clase) |
 
 **Cuentas:** Docker Hub, para las imágenes de la parte 6 y para el `docker login` en clase, y un token de la API del Proxmox del aula para la parte 2. Ninguna credencial está en el repositorio: se configuran en la terminal de cada PC.
 
@@ -83,7 +84,7 @@ En casa todo se ha desarrollado en Windows 11 con WSL 2 (Ubuntu 24.04). El objet
    `chmod` da lectura a lo que ya existe (y paso a las carpetas). `setfacl` deja en cada carpeta una ACL por defecto, para que los archivos que se creen después nazcan ya con lectura para todos, aunque la `umask` del aula diga lo contrario. Si no está instalado: `sudo apt install acl`.
 2. `docker login` con una cuenta de Docker Hub, antes de construir o levantar nada.
 3. Una parte cada vez: para la anterior antes de levantar la siguiente.
-4. Si los PC conservan los datos entre días, adelanta las descargas grandes: `vagrant box add ubuntu/focal64 --box-version 20240821.0.1 --provider virtualbox` para las partes 1 y 3, y `docker compose pull` y `docker compose build` en las carpetas de las partes 4 y 5.
+4. Si los PC conservan los datos entre días, adelanta las descargas grandes: `vagrant box add ubuntu/focal64 --box-version 20240821.0.1 --provider virtualbox` para las partes 1 y 3, `vagrant box add ubuntu/jammy64 --box-version 20241002.0.0 --provider virtualbox` para la 7, y `docker compose pull` y `docker compose build` en las carpetas de las partes 4 y 5.
 
 ## Estructura
 
