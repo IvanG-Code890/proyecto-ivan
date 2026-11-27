@@ -1,10 +1,10 @@
 # Parte 5 — Docker: siete contenedores (2 puntos)
 
-**Estado:** hecha y comprobada en clase (pcciberA-09).
+**Estado:** hecha y comprobada en clase (pcciberA-09). Desde el 27/11/2026, con la aplicación y las páginas estáticas de ejemplo del profesor.
 
 Un [`docker-compose.yml`](docker-compose.yml) arranca siete contenedores, que forman dos circuitos:
 
-- **La aplicación:** Apache recibe las peticiones en el puerto 9092 y pasa los archivos `.php` a PHP-FPM, que lee la tabla `Productos` de PostgreSQL. Adminer, en el 9091, administra la misma base de datos.
+- **La aplicación:** Apache recibe las peticiones en el puerto 9092. Sirve él mismo las páginas estáticas (`index.html` y las fotos) y pasa los archivos `.php` a PHP-FPM, que lee la tabla `Productos` de PostgreSQL. Adminer, en el 9091, administra la misma base de datos.
 - **Los logs:** Docker envía todo lo que escribe Apache a Fluentd, Fluentd lo guarda en Elasticsearch y Kibana, en el 5601, lo enseña.
 
 ```text
@@ -18,8 +18,9 @@ Desde el PC solo se publican Adminer (9091), Apache (9092) y Kibana (5601), y Fl
 ```text
 5-efk-php/
 ├── docker-compose.yml     los siete servicios
-├── Productos.sql          crea la tabla Productos (script del profesor)
-├── app/index.php          la aplicación: muestra la tabla Productos
+├── Productos.sql          crea la tabla Productos (el script del ejemplo del profesor)
+├── app/                   el ejemplo del profesor: index.php (la tabla Productos, con fotos)
+│                          y las páginas estáticas index.html, foto1.png y foto2.png
 ├── apache/                Dockerfile y php-fpm.conf (pasa los .php a PHP-FPM)
 ├── php/                   Dockerfile (PHP-FPM con las extensiones de PostgreSQL)
 └── fluentd/               Dockerfile (plugin de Elasticsearch) y fluent.conf
@@ -41,12 +42,13 @@ Desde el PC solo se publican Adminer (9091), Apache (9092) y Kibana (5601), y Fl
 | Un `docker-compose` y los `Dockerfile` necesarios para siete contenedores | [`docker-compose.yml`](docker-compose.yml) y un `Dockerfile` para Apache, PHP y Fluentd. PostgreSQL, Adminer, Elasticsearch y Kibana usan la imagen oficial tal cual |
 | **1. PostgreSQL** con la clave `clave1` para `root` y la base de datos `ivan` | Servicio `postgres`: `POSTGRES_USER: root`, `POSTGRES_PASSWORD: clave1` y `POSTGRES_DB: ivan` |
 | … con un volumen local en `$HOME/datos-postgressql` | `${HOME}/datos-postgressql:/var/lib/postgresql/data` |
-| … y un volumen para crear la base de datos | `./Productos.sql:/docker-entrypoint-initdb.d/Productos.sql`. [`Productos.sql`](Productos.sql) es el script del profesor, con la base `ivan` |
+| … y un volumen para crear la base de datos | `./Productos.sql:/docker-entrypoint-initdb.d/Productos.sql`. [`Productos.sql`](Productos.sql) es el script del ejemplo del profesor: crea la tabla `Productos` en la base `ivan` |
 | **2. Adminer**, conectado a PostgreSQL, en el puerto 9091 | Servicio `adminer`: `9091:8080` y `ADMINER_DEFAULT_SERVER: postgres` |
 | **3. Apache** en el puerto 9092, que pasa al contenedor PHP todos los archivos PHP | Servicio `apache`: `9092:80`. [`apache/php-fpm.conf`](apache/php-fpm.conf) manda cada `.php` a `proxy:fcgi://php:9000` |
+| … con las páginas estáticas de ejemplo, sin volúmenes | [`app/index.html`](app/index.html), [`app/foto1.png`](app/foto1.png) y [`app/foto2.png`](app/foto2.png), del ejemplo del profesor, copiadas dentro de la imagen por [`apache/Dockerfile`](apache/Dockerfile) (`COPY app/`). Apache las sirve sin pasar por PHP |
 | … y envía todos sus logs a Fluentd | `logging: driver: fluentd` en el servicio `apache`: los dos canales, el de accesos (`stdout`) y el de errores (`stderr`) |
-| **4. PHP** con las variables de entorno para PostgreSQL y sin acceso público | Servicio `php`: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`. No tiene `ports:` |
-| … con la aplicación de ejemplo montada | [`app/index.php`](app/index.php), copiada dentro de la imagen por [`php/Dockerfile`](php/Dockerfile). Ver [Decisiones](#6-decisiones) |
+| **4. PHP** con las variables de entorno para PostgreSQL y sin acceso público | Servicio `php`: `BBDD_CADENA_CONEXION`, `BBDD_USUARIO` y `BBDD_CLAVE`, las que lee la aplicación. No tiene `ports:` |
+| … con la aplicación de ejemplo montada | [`app/index.php`](app/index.php), la del profesor, copiada dentro de la imagen por [`php/Dockerfile`](php/Dockerfile). Ver [Decisiones](#6-decisiones) |
 | **5. Fluentd**: recibe los logs de Apache y los envía a Elasticsearch | Servicio `fluentd`: [`fluentd/fluent.conf`](fluentd/fluent.conf) escucha en el 24224 y guarda en `elasticsearch:9200`, en los índices `apache-AAAAMMDD`. Se usa la opción `logging`, que admite el enunciado |
 | **6. Elasticsearch** | Servicio `elasticsearch`: un solo nodo, con los datos en el volumen `esdatos` |
 | **7. Kibana** en el puerto 5601, conectado a Elasticsearch | Servicio `kibana`: `5601:5601` y `ELASTICSEARCH_HOSTS: http://elasticsearch:9200` |
@@ -80,22 +82,31 @@ docker compose ps                # siete "Up"; postgres, elasticsearch y fluentd
 - Es igual en casa (WSL con Docker Desktop) y en clase. En pcciberA-09 Docker funciona sin `sudo`, porque el usuario está en el grupo `docker`. En un PC donde haga falta `sudo docker compose up -d --build`, ojo: con `sudo`, `$HOME` puede ser `/root`, y la carpeta de datos acabaría en `/root/datos-postgressql`.
 - Si el PC solo tiene `docker-compose`, con guion, sirve si es la v2 (`docker-compose version` dice 2.x): `docker-compose up -d --build`.
 - `Productos.sql` solo se ejecuta la primera vez, con `~/datos-postgressql` vacía. Las siguientes, el log de postgres dice `Skipping initialization` y la tabla sigue como estaba.
+- Si `~/datos-postgressql` viene de una versión anterior de esta parte (hasta el 27/11/2026, la tabla tenía `tipo` en lugar de `foto`), la app no encuentra la columna `foto`: salen avisos de PHP (`Undefined property … $foto`) y las imágenes rotas. Hay que borrar la carpeta antes de levantar: `sudo rm -rf ~/datos-postgressql` (ver [Parar y limpiar](#5-parar-y-limpiar)).
 
 ## 4. Comprobar
 
-**1. La aplicación:** http://localhost:9092. Sale «Ivan Gastineau Laine» y la tabla Productos, con sus dos filas.
+**1. La aplicación:** http://localhost:9092. Sale «PRODUCTOS DISPONIBLES», «Ivan Gastineau Laine» y la tabla Productos: cada fila con su foto, su nombre y su descripción.
 
 ```bash
-curl -s http://localhost:9092/ | grep -o -E '<td>[^<]*</td>' | sed 's/<[^>]*>//g' | paste -sd'|'
+curl -s http://localhost:9092/ | grep -oE "<img src='[^']*'></td><td>[^<]*</td><td>[^<]*" | sed -E "s#<img src='([^']*)'></td><td>([^<]*)</td><td>#\1 | \2 | #"
 ```
 
-Salida en clase (04/11/2026):
+Salida en clase (27/11/2026):
 
 ```text
-1|MacBook Pro|Portátil ligero con sistema operativo macOS|Portatil|2|Samsung Pixel 10|Movil de alta gama|Smartphone
+foto1.png | Ordenador ASUS | Portátil ligero y muy recomendable
+foto2.png | Ordenador MSI | Portatil alta gama
 ```
 
-Al pie, la página dice «Página generada por PHP 8.4.27 en el contenedor php»: ha pasado por Apache → PHP → PostgreSQL.
+Ha pasado por Apache → PHP → PostgreSQL, y las fotos las sirve Apache.
+
+**1b. Las páginas estáticas:** http://localhost:9092/index.html («HOLA» y el nombre del autor), http://localhost:9092/foto1.png y http://localhost:9092/foto2.png.
+
+```bash
+curl -s http://localhost:9092/index.html | grep -E 'HOLA|Ivan'
+curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}\n' http://localhost:9092/foto1.png    # 200 image/png 34779
+```
 
 **2. Adminer:** http://localhost:9091, con estos datos:
 
@@ -159,7 +170,7 @@ sudo rm -rf ~/datos-postgressql  # borra la base de datos; el siguiente "up" vue
 
 ## 6. Decisiones
 
-- **`index.php` propio:** el enunciado se refiere al ejemplo de la carpeta de tareas de Docker del aula virtual, que no estaba disponible al hacer la parte. [`app/index.php`](app/index.php) hace lo mismo: se conecta a PostgreSQL con las variables de entorno y muestra la tabla Productos. Para usar el ejemplo del profesor basta con copiarlo en `app/` y, si su código lee otras variables (`getenv('…')`), poner esos nombres en el bloque `environment` del servicio `php`.
+- **La aplicación y las páginas estáticas, las del ejemplo del profesor** (carpeta de tareas de Docker, `ejemploPHPNginxPostgres/miweb`): `index.php`, `index.html`, `foto1.png` y `foto2.png`, más su `Productos.sql`. Solo se ha cambiado el título de las dos páginas y se ha añadido una línea con el nombre del autor; el resto está tal cual, también los nombres de las fotos (son JPEG, aunque acaben en `.png`; los navegadores las muestran igual). Hasta el 27/11/2026 esta parte usaba un `index.php` propio, porque el ejemplo no estaba localizado.
 - **Versiones fijadas,** sin `latest`, consultadas el 04/11/2026:
 
   | Imagen | Versión | Motivo |
@@ -175,9 +186,10 @@ sudo rm -rf ~/datos-postgressql  # borra la base de datos; el siguiente "up" vue
 - **`userns_mode: host` en `postgres`:** el Docker del aula usa *userns-remap*, y el root de los contenedores no es root en el PC. Sin esta línea, postgres no puede adueñarse de `~/datos-postgressql` y no arranca. Es la solución que propone el profesor en el enunciado. Solo afecta a este servicio, y en Docker Desktop no estorba.
 - **`node.store.allow_mmap: "false"` en Elasticsearch:** sin esto, Elasticsearch usa `mmap` para leer los índices y necesita `vm.max_map_count` de al menos 262144. En pcciberA-09 vale 65530, y cambiarlo pide `sudo` y se pierde al reiniciar. Sin `mmap`, Elasticsearch va algo más lento, pero para unos cuantos logs no se nota.
 - **Elasticsearch sin seguridad** (`xpack.security.enabled: "false"`) y en un solo nodo (`discovery.type: single-node`), como en la documentación de Fluentd. Así no hay contraseñas ni certificados entre Fluentd, Elasticsearch y Kibana. No publica ningún puerto: Fluentd y Kibana llegan por la red interna. `ES_JAVA_OPTS: -Xms1g -Xmx1g` limita su memoria; sin límite, la calcula a partir de toda la RAM del PC.
-- **`Productos.sql`:** es el script del enunciado, cambiando solo la base `sergio` por `ivan`. Con `POSTGRES_USER: root`, root ya es superusuario y tiene esa clave, así que `ALTER ROLE` y `GRANT` no cambian nada, pero tampoco fallan. Con la base `sergio`, el `GRANT` fallaría y la inicialización se pararía.
-- **La app va en las dos imágenes, Apache y PHP, y en la misma ruta (`/var/www/html`):** Apache solo pasa a PHP-FPM la ruta del archivo, y PHP lo lee de su propio disco. Además, Apache necesita su copia para encontrar `index.php` como página de inicio. Es mejor que el código vaya dentro de la imagen que en un volumen, como recomienda el enunciado para Kubernetes.
-- **`pdo_pgsql` y `pgsql`:** `index.php` usa PDO, y con `pgsql` también funcionaría una app que use `pg_connect()`. `clear_env = no`, para que `getenv()` vea las variables, ya viene en la imagen oficial (`/usr/local/etc/php-fpm.d/docker.conf`).
+- **`Productos.sql`:** el del ejemplo del profesor, con la columna `foto`, que es la que lee su `index.php`. El script del apartado de Kubernetes del enunciado es otro (con `tipo`, sin `foto`): con él, la app no mostraría nada. No hace falta `ALTER ROLE` ni `GRANT`: con `POSTGRES_USER: root` y `POSTGRES_PASSWORD: clave1`, root ya es superusuario con esa clave, y `POSTGRES_DB: ivan` crea la base.
+- **La app va en las dos imágenes, Apache y PHP, y en la misma ruta (`/var/www/html`),** como en el ejemplo del profesor, que monta la misma carpeta en los dos: Apache solo pasa a PHP-FPM la ruta del archivo, y PHP lo lee de su propio disco. Además, Apache necesita su copia para encontrar `index.php` como página de inicio y para servir `index.html` y las fotos. Es mejor que el código vaya dentro de la imagen que en un volumen, como recomienda el enunciado para Kubernetes.
+- **`pdo_pgsql` y `pgsql`:** `index.php` usa PDO, y con `pgsql` también funcionaría una app que use `pg_connect()`.
+- **Las variables llegan a `$_ENV`:** la app las lee con `$_ENV["BBDD_…"]`. Funciona porque la imagen oficial de PHP no trae `php.ini` y PHP usa `variables_order = "EGPCS"` (la `E` es la de *environment*), y porque PHP-FPM tiene `clear_env = no` (`/usr/local/etc/php-fpm.d/docker.conf`). Sin eso, PHP-FPM borraría las variables de entorno antes de ejecutar el código. Comprobado dentro del contenedor `php`.
 - **Healthchecks:** PostgreSQL está sano cuando acepta conexiones por la red; mientras ejecuta `Productos.sql`, solo escucha en un socket local. Elasticsearch, cuando responde a `_cluster/health`. Fluentd, cuando acepta conexiones en el 24224 dentro del contenedor. Con `condition: service_healthy`, cada servicio espera al anterior.
 - **Logs con el driver `fluentd` de Docker:** el envío no lo hace un contenedor, sino el motor de Docker del PC. Por eso la dirección es `127.0.0.1:24224` y Fluentd tiene que publicar ese puerto. Se publica solo en `127.0.0.1`, porque solo lo usa el Docker de este PC. Con `fluentd-async: "true"`, Apache arranca aunque Fluentd no esté.
 - **`fluentd-request-ack: "true"` y Apache esperando a que Fluentd esté sano:** lo único que no estaba previsto, y salió en las pruebas en clase.

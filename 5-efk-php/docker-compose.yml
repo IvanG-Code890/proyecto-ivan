@@ -66,13 +66,11 @@ services:
       context: .
       dockerfile: php/Dockerfile
     container_name: php
-    # Las lee index.php con getenv()
+    # Las que lee index.php, la app de ejemplo del profesor, con $_ENV
     environment:
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_NAME: ivan
-      DB_USER: root
-      DB_PASSWORD: clave1
+      BBDD_CADENA_CONEXION: "pgsql:host=postgres;port=5432;dbname=ivan"
+      BBDD_USUARIO: root
+      BBDD_CLAVE: clave1
     depends_on:
       postgres:
         condition: service_healthy

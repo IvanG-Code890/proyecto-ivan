@@ -13,7 +13,8 @@ RUN sed -i \
  && echo "Include conf/extra/php-fpm.conf" >> /usr/local/apache2/conf/httpd.conf
 COPY --chmod=644 apache/php-fpm.conf /usr/local/apache2/conf/extra/php-fpm.conf
 
-# Apache busca aquí index.php para la página de inicio y sirve lo que no es PHP:
-# la app va en los dos contenedores. Apache (usuario daemon) tiene que poder leerla
+# La app del profesor (index.php) y sus páginas estáticas (index.html, foto1.png y foto2.png), dentro
+# de la imagen y no en un volumen. Apache sirve lo estático y busca aquí index.php para la página de
+# inicio; los .php los ejecuta el contenedor php, que tiene su propia copia. Apache (usuario daemon) tiene que poder leerla
 COPY app/ /var/www/html/
 RUN chmod -R a+rX /var/www/html

@@ -1,47 +1,48 @@
-<?php
-// Parte 5 - Ivan: muestra la tabla Productos de PostgreSQL.
-// Los datos de conexión llegan como variables de entorno (docker-compose.yml, servicio php)
-$host    = getenv('DB_HOST');
-$puerto  = getenv('DB_PORT') ?: '5432';
-$base    = getenv('DB_NAME');
-$usuario = getenv('DB_USER');
-$clave   = getenv('DB_PASSWORD');
-
-try {
-    $conexion = new PDO("pgsql:host=$host;port=$puerto;dbname=$base", $usuario, $clave,
-        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-    $productos = $conexion->query('SELECT idProducto, nombre, descripcion, tipo FROM Productos ORDER BY idProducto')
-                          ->fetchAll(PDO::FETCH_ASSOC);
-} catch (PDOException $e) {
-    // Solo el mensaje: la traza completa podría enseñar la contraseña
-    $error = $e->getMessage();
-}
-?>
+<?php /* Parte 5 - Ivan: la aplicación de ejemplo del profesor (carpeta de tareas de Docker); solo cambian el título y la línea con el nombre */ ?>
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Productos - Ivan Gastineau Laine</title>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Productos - Ivan Gastineau Laine</title>
+    <style>
+        table,tr,td,th{
+            border:1px solid black
+        }
+        img{
+            width: 80px;
+            height: 80px;
+        }
+    </style>
 </head>
-<body style="font-family: sans-serif;">
-  <h1>Ivan Gastineau Laine</h1>
-  <h2>Tabla Productos (base de datos <?= htmlspecialchars($base) ?>)</h2>
-<?php if (isset($error)): ?>
-  <p style="color: #b00000;">No se ha podido leer la tabla: <?= htmlspecialchars($error) ?></p>
-<?php else: ?>
-  <table border="1" cellpadding="6" style="border-collapse: collapse;">
-    <tr><th>idProducto</th><th>nombre</th><th>descripcion</th><th>tipo</th></tr>
-<?php foreach ($productos as $producto): ?>
-    <tr>
-      <?php // PostgreSQL pasa a minúsculas los nombres sin comillas: idProducto es idproducto ?>
-      <td><?= htmlspecialchars($producto['idproducto']) ?></td>
-      <td><?= htmlspecialchars($producto['nombre']) ?></td>
-      <td><?= htmlspecialchars($producto['descripcion']) ?></td>
-      <td><?= htmlspecialchars($producto['tipo']) ?></td>
-    </tr>
-<?php endforeach; ?>
-  </table>
-<?php endif; ?>
-  <p>Página generada por PHP <?= PHP_VERSION ?> en el contenedor php, a través de Apache.</p>
+<body>
+    <h1>PRODUCTOS DISPONIBLES</h1>
+    <p>Ivan Gastineau Laine</p>
+<?php
+    $bd_usuario=$_ENV["BBDD_USUARIO"]; 
+    $bd_password=$_ENV["BBDD_CLAVE"];; 
+    try{ 
+       $dsn=$_ENV["BBDD_CADENA_CONEXION"];; 
+       $dbh=new PDO($dsn,$bd_usuario,$bd_password); 
+       $dbh->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION); 
+    } catch(PDOException $e){ 
+       echo $e->getMessage(); 
+    }
+    echo "<table>";
+    echo "<tr><th>IMAGEN PRODUCTO</th><th>NOMBRE PRODUCTO</th><th>DESCRIPCION PRODUCTO</th></th>";    
+    try{ 
+        $consulta="SELECT * FROM Productos"; 
+        $query=$dbh->prepare($consulta); 
+        $query->execute(); 
+        $results = $query -> fetchAll(PDO::FETCH_OBJ); 
+        foreach($results as $result) { 
+            echo "<tr><td><img src='" . $result->foto . "'></td><td>" . $result->nombre . "</td><td>" . $result->descripcion ."</td></tr>";        
+        } 
+        //enviamos el array como objeto JSON 
+      }catch(PDOException $e){ }
+    echo "</table>";
+?>
 </body>
 </html>
+
