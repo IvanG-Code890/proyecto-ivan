@@ -132,7 +132,7 @@ Salió `uid=1001(ivan)`, `sudo: sí` y un disco de 20 GB con un 18-21 % usado.
 
 **Capturas** (el enunciado no las pide en esta parte): el navegador con la página y la salida de `kubectl get nodes`.
 
-**Un detalle visto al probarlo:** en la primera ejecución, la comprobación de la página falló porque se lanzó en el mismo instante en que los pods quedaron listos. Mientras un Service no tiene pods listos, kube-proxy rechaza las conexiones a su NodePort («Conexión rehusada»), y tarda unos segundos en cambiar esa regla. Unos segundos después, los tres nodos respondían. Por eso la tarea reintenta hasta 10 veces, cada 3 segundos.
+**Un detalle visto al probarlo:** en la primera ejecución, la comprobación de la página falló porque se lanzó en el mismo instante en que los pods quedaron listos. Mientras un Service no tiene pods listos, kube-proxy rechaza las conexiones a su NodePort («Conexión rehusada»), y tarda unos segundos en cambiar esa regla. Unos segundos después, los tres nodos respondían. Por eso la tarea reintenta hasta 10 veces, cada 3 segundos. El reintento se comprobó aparte, con la misma tarea contra un puerto que empezaba a escuchar a los 7 segundos: tres intentos rechazados (`FAILED - RETRYING`) y el cuarto bien.
 
 ## 5. Parar y limpiar
 
