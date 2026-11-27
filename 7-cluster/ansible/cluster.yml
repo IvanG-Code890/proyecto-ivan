@@ -1,0 +1,261 @@
+---
+# Parte 7 - Ivan: instala Kubernetes con kubeadm en las tres VMs que crea Terraform, crea el cluster
+# y despliega la aplicación web. Se lanza desde 7-cluster/ansible:  ansible-playbook -i hosts cluster.yml
+# Se puede repetir: la segunda vez no cambia nada.
+
+# 1) Lo común a los tres nodos: containerd, kubelet, kubeadm y kubectl
+- name: Preparar los tres nodos para Kubernetes
+  hosts: cluster
+  become: true
+  gather_facts: false # primero hay que esperar a que las VMs arranquen
+  vars_files:
+    - variables.yml
+  tasks:
+    - name: Esperar a que la VM acepte SSH (Terraform no espera a que arranque)
+      ansible.builtin.wait_for_connection:
+        timeout: 600
+
+    - name: Esperar a que termine cloud-init (en el primer arranque actualiza los paquetes y ocupa apt)
+      ansible.builtin.command: cloud-init status --wait
+      register: cloudinit
+      changed_when: false
+      failed_when: cloudinit.rc not in [0, 2] # 2 = terminó, pero con avisos
+
+    - name: Quitar la swap (el kubelet no arranca si la hay)
+      ansible.builtin.command: swapoff -a
+      changed_when: false
+
+    - name: Comentar la swap en /etc/fstab, para que no vuelva al reiniciar
+      ansible.builtin.replace:
+        path: /etc/fstab
+        regexp: '^([^#].*\sswap\s.*)$'
+        replace: '# \1'
+
+    - name: Cargar al arrancar los módulos que necesitan containerd y la red de pods
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/k8s.conf
+        content: |
+          overlay
+          br_netfilter
+        mode: "0644"
+
+    - name: Cargarlos ahora
+      ansible.builtin.command: modprobe {{ item }}
+      loop: [overlay, br_netfilter]
+      changed_when: false
+
+    - name: Parámetros de red del kernel para Kubernetes
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/k8s.conf
+        content: |
+          net.bridge.bridge-nf-call-iptables  = 1
+          net.bridge.bridge-nf-call-ip6tables = 1
+          net.ipv4.ip_forward                 = 1
+        mode: "0644"
+      register: sysctl_k8s
+
+    - name: Aplicarlos ahora
+      ansible.builtin.command: sysctl --system
+      when: sysctl_k8s.changed
+
+    - name: Carpeta de las claves de los repositorios
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Claves de los repositorios de Docker (containerd) y de Kubernetes
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        dest: "/etc/apt/keyrings/{{ item.nombre }}.asc"
+        mode: "0644"
+      loop:
+        - { nombre: docker, url: "https://download.docker.com/linux/ubuntu/gpg" }
+        - { nombre: kubernetes, url: "https://pkgs.k8s.io/core:/stable:/{{ k8s_rama }}/deb/Release.key" }
+
+    - name: Repositorios de Docker y de Kubernetes
+      ansible.builtin.apt_repository:
+        repo: "{{ item.repo }}"
+        filename: "{{ item.nombre }}"
+        state: present
+      loop:
+        - nombre: docker
+          repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu jammy stable"
+        - nombre: kubernetes
+          repo: "deb [signed-by=/etc/apt/keyrings/kubernetes.asc] https://pkgs.k8s.io/core:/stable:/{{ k8s_rama }}/deb/ /"
+
+    - name: Instalar containerd en la versión fijada
+      ansible.builtin.apt:
+        name: "containerd.io={{ containerd_paquete }}"
+        allow_change_held_packages: true
+
+    # El config.toml que trae el paquete desactiva CRI, que es lo que usa el kubelet:
+    # se pone la configuración por defecto, con el driver de cgroups de systemd (el mismo que el kubelet)
+    - name: Leer la configuración por defecto de containerd
+      ansible.builtin.command: containerd config default
+      register: containerd_defecto
+      changed_when: false
+
+    - name: Comprobar que trae la opción SystemdCgroup
+      ansible.builtin.assert:
+        that: "'SystemdCgroup = false' in containerd_defecto.stdout or 'SystemdCgroup = true' in containerd_defecto.stdout"
+        quiet: true
+
+    - name: Configurar containerd con SystemdCgroup = true
+      ansible.builtin.copy:
+        dest: /etc/containerd/config.toml
+        content: "{{ containerd_defecto.stdout | replace('SystemdCgroup = false', 'SystemdCgroup = true') }}\n"
+        mode: "0644"
+      register: containerd_config
+
+    - name: Reiniciar containerd si ha cambiado su configuración
+      ansible.builtin.service:
+        name: containerd
+        state: restarted
+        enabled: true
+      when: containerd_config.changed
+
+    - name: Instalar kubelet, kubeadm y kubectl en la versión fijada
+      ansible.builtin.apt:
+        name:
+          - "kubelet={{ k8s_paquete }}"
+          - "kubeadm={{ k8s_paquete }}"
+          - "kubectl={{ k8s_paquete }}"
+        allow_change_held_packages: true
+
+    - name: Retener los paquetes, para que un apt upgrade no los cambie
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop: [containerd.io, kubelet, kubeadm, kubectl]
+
+    - name: El kubelet anuncia la IP del nodo
+      ansible.builtin.copy:
+        dest: /etc/default/kubelet
+        content: "KUBELET_EXTRA_ARGS=--node-ip={{ ansible_host }}\n"
+        mode: "0644"
+      register: kubelet_ip
+
+    - name: Habilitar el kubelet al arrancar (kubeadm lo pone en marcha)
+      ansible.builtin.service:
+        name: kubelet
+        enabled: true
+
+    - name: Reiniciar el kubelet si ha cambiado su IP
+      ansible.builtin.service:
+        name: kubelet
+        state: restarted
+      when: kubelet_ip.changed
+
+# 2) El master crea el cluster y la red de pods
+- name: Crear el cluster en el master
+  hosts: master
+  become: true
+  vars_files:
+    - variables.yml
+  tasks:
+    - name: kubeadm init (solo la primera vez, si aún no existe admin.conf)
+      ansible.builtin.command: >-
+        kubeadm init
+        --kubernetes-version v{{ k8s_version }}
+        --apiserver-advertise-address {{ ansible_host }}
+        --pod-network-cidr {{ red_pods }}
+      args:
+        creates: /etc/kubernetes/admin.conf
+
+    - name: Carpeta .kube del usuario {{ ansible_user }}
+      ansible.builtin.file:
+        path: "/home/{{ ansible_user }}/.kube"
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0700"
+
+    - name: kubectl para {{ ansible_user }}, con la configuración de administrador del cluster
+      ansible.builtin.copy:
+        src: /etc/kubernetes/admin.conf
+        remote_src: true
+        dest: "/home/{{ ansible_user }}/.kube/config"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0600"
+
+    # Desde aquí, kubectl se lanza como ivan (sin become), con su configuración
+    - name: Red de pods (Flannel)
+      ansible.builtin.command: kubectl apply -f {{ flannel_url }}
+      become: false
+      register: flannel
+      changed_when: "'created' in flannel.stdout or 'configured' in flannel.stdout"
+
+    - name: Esperar a que el master esté Ready
+      ansible.builtin.command: kubectl wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=300s
+      become: false
+      changed_when: false
+
+# 3) Los workers se unen al cluster
+- name: Unir los workers al cluster
+  hosts: workers
+  become: true
+  tasks:
+    - name: Mirar si ya está unido (kubeadm join crea kubelet.conf)
+      ansible.builtin.stat:
+        path: /etc/kubernetes/kubelet.conf
+      register: kubelet_conf
+
+    - name: Pedir al master una orden de unión (con un token que caduca a las 24 horas)
+      ansible.builtin.command: kubeadm token create --print-join-command
+      delegate_to: "{{ groups['master'][0] }}"
+      register: orden_union
+      when: not kubelet_conf.stat.exists
+
+    - name: kubeadm join
+      ansible.builtin.command: "{{ orden_union.stdout }}"
+      when: not kubelet_conf.stat.exists
+
+    - name: Esperar a que el worker esté Ready (comprobado desde el master, como {{ ansible_user }})
+      ansible.builtin.command: kubectl wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=300s
+      delegate_to: "{{ groups['master'][0] }}"
+      become: false
+      changed_when: false
+
+# 4) La aplicación web: nginx con un index.html con el nombre del autor
+- name: Desplegar la aplicación web
+  hosts: master
+  tasks:
+    - name: Copiar el manifiesto de la aplicación al master
+      ansible.builtin.copy:
+        src: app-ivan.yaml
+        dest: "/home/{{ ansible_user }}/app-ivan.yaml"
+        mode: "0644"
+
+    - name: Aplicarlo (namespace, ConfigMap, Deployment y Service)
+      ansible.builtin.command: kubectl apply -f /home/{{ ansible_user }}/app-ivan.yaml
+      register: app
+      changed_when: "'created' in app.stdout or 'configured' in app.stdout"
+
+    - name: Esperar a que los pods estén listos
+      ansible.builtin.command: kubectl -n ivan rollout status deployment/web-ivan --timeout=300s
+      changed_when: false
+
+# 5) Comprobación desde el PC: la página tiene que salir por el NodePort de los tres nodos
+- name: Comprobar la aplicación desde el PC
+  hosts: cluster
+  gather_facts: false
+  vars_files:
+    - variables.yml
+  tasks:
+    # Recién creados los pods, kube-proxy tarda unos segundos en abrir el NodePort:
+    # hasta entonces rechaza la conexión. Se reintenta hasta 10 veces, cada 3 segundos
+    - name: Pedir la página a http://IP-del-nodo:{{ puerto_app }}
+      ansible.builtin.uri:
+        url: "http://{{ ansible_host }}:{{ puerto_app }}/"
+        return_content: true
+      delegate_to: localhost
+      register: pagina
+      until: pagina.status == 200 and 'Ivan Gastineau Laine' in (pagina.content | default(''))
+      retries: 10
+      delay: 3
+
+    - name: Mostrar el resultado
+      ansible.builtin.debug:
+        msg: "http://{{ ansible_host }}:{{ puerto_app }}/ responde HTTP {{ pagina.status }} con «Ivan Gastineau Laine»"

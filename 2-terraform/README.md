@@ -109,6 +109,7 @@ Esto es lo que salió en clase (28/10/2026):
 - La primera vez, `ssh` pregunta si aceptas la clave de host: se responde `yes`. Si las VMs se vuelven a crear, la clave cambia y `ssh` se niega a conectar (`REMOTE HOST IDENTIFICATION HAS CHANGED`). Se arregla borrando la antigua: `ssh-keygen -R 172.16.90.161` (y lo mismo con .162 y .163).
 - `python-pip` es el pip de Python 2.7. Su comando es `pip2`, porque en Ubuntu 22.04 `pip` a secas está reservado para el de Python 3 (`python3-pip`).
 - `terraform plan` después del `apply` dice `No changes. Your infrastructure matches the configuration.`
+- **Antes de la parte 3.** El playbook de la [parte 3](../3-ansible/README.md) trabaja sobre WEB2ivan y WEB3ivan, y en WEB3ivan cambia apache2 por nginx. Por eso, apache2 se comprueba antes de lanzar la parte 3. Para volver a dejar WEB3ivan como la crea esta parte, se recrea solo esa VM: `terraform apply -replace='proxmox_virtual_environment_vm.vm["WEB3ivan"]'`.
 
 **Capturas:** la web de Proxmox con las tres VMs, y la salida del `terraform apply` o de `terraform output`.
 

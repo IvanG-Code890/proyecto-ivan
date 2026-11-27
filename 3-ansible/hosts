@@ -1,10 +1,12 @@
-# Parte 3 - Ivan: inventario con las VMs web de la parte 1 (Vagrant)
+# Parte 3 - Ivan: inventario con las VMs web de la parte 2 (Terraform en Proxmox)
 [web]
-WEB0ivan ansible_host=192.168.56.32 ansible_ssh_private_key_file=~/.ssh/vagrant/web0ivan
-WEB1ivan ansible_host=192.168.56.33 ansible_ssh_private_key_file=~/.ssh/vagrant/web1ivan
+WEB2ivan ansible_host=172.16.90.162
+WEB3ivan ansible_host=172.16.90.163
 
 [web:vars]
-ansible_user=vagrant
+# El usuario que crea cloud-init en la parte 2, con la clave pública ~/.ssh/id_rsa.pub
+ansible_user=ubuntu
+ansible_ssh_private_key_file=~/.ssh/id_rsa
 ansible_python_interpreter=/usr/bin/python3
-# Las VMs se recrean y cambian de clave de host: no la guardamos ni la comprobamos
+# Si las VMs se recrean con Terraform, cambia su clave de host: no la guardamos ni la comprobamos
 ansible_ssh_common_args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'

@@ -1,0 +1,90 @@
+# Parte 7 - Ivan: la aplicación web del cluster. Un nginx con un index.html con el nombre del autor.
+# La aplica Ansible (cluster.yml). A mano, en el master: kubectl apply -f app-ivan.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ivan
+---
+# La página: se monta en la carpeta que sirve nginx
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-ivan
+  namespace: ivan
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+      <meta charset="UTF-8">
+      <title>Ivan Gastineau Laine</title>
+    </head>
+    <body>
+      <h1>Ivan Gastineau Laine</h1>
+      <p>Servidor web nginx en un cluster Kubernetes de tres VMs de Proxmox, creadas con Terraform y configuradas con Ansible.</p>
+    </body>
+    </html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-ivan
+  namespace: ivan
+  labels:
+    app: web-ivan
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web-ivan
+  template:
+    metadata:
+      labels:
+        app: web-ivan
+    spec:
+      # Una réplica en cada worker, si se puede (el master no admite pods de aplicaciones)
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: web-ivan
+      containers:
+        - name: nginx
+          image: nginx:1.30.6-alpine # versión fijada: la misma que en la parte 4
+          ports:
+            - containerPort: 80
+          readinessProbe: # el Service solo le manda peticiones cuando nginx contesta
+            httpGet:
+              path: /
+              port: 80
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: pagina
+              mountPath: /usr/share/nginx/html
+              readOnly: true
+      volumes:
+        - name: pagina
+          configMap:
+            name: web-ivan
+---
+# Acceso desde fuera del cluster: el puerto 30080 de cualquiera de los tres nodos
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-ivan
+  namespace: ivan
+spec:
+  type: NodePort
+  selector:
+    app: web-ivan
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 30080

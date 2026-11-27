@@ -1,5 +1,5 @@
 ---
-# Parte 3 - Ivan: configura los servidores web WEB0ivan y WEB1ivan
+# Parte 3 - Ivan: configura los servidores web WEB2ivan y WEB3ivan (las VMs de Terraform de la parte 2)
 - name: Configurar los servidores web de Ivan
   hosts: web
   become: true

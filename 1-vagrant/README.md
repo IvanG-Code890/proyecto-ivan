@@ -100,7 +100,7 @@ Avisos que salen y se pueden ignorar:
 - `bash: warning: setlocale: LC_ALL: cannot change locale (es_ES.UTF-8)` en `vagrant ssh`: SSH pasa a la VM el idioma del PC, que en la VM no está instalado. No afecta a nada.
 - Las líneas de apt en rojo durante `vagrant up`: Vagrant pinta en rojo todo lo que va a stderr. Lo que cuenta es que `vagrant up` termine sin error.
 
-Los puertos 8080 y 9090 todavía no responden: en las VMs web no hay ningún servidor en el puerto 80 hasta la [parte 3](../3-ansible/README.md), que instala nginx.
+Los puertos 8080 y 9090 no responden: en las VMs web no hay ningún servidor en el puerto 80, porque el enunciado no pide instalarlo. Las redirecciones quedan preparadas para cuando lo haya.
 
 **Captura:** el VirtualBox Manager con las tres VMs en ejecución y la salida de `vagrant status`.
 
@@ -112,7 +112,7 @@ vagrant up            # las enciende otra vez, sin repetir el provisionamiento
 vagrant destroy -f    # las borra por completo (disco incluido)
 ```
 
-Para la parte 3 las VMs tienen que estar encendidas. Antes de levantar otra parte que use mucha memoria, apágalas con `vagrant halt`.
+Antes de levantar otra parte que use mucha memoria, apágalas con `vagrant halt`.
 
 ## 6. Decisiones
 

@@ -1,0 +1,9 @@
+# Parte 7 - Ivan: versiones fijadas y datos del cluster, los mismos en los tres nodos
+k8s_version: "1.37.2"                            # plano de control (kubeadm init)
+k8s_rama: "v1.37"                                # pkgs.k8s.io tiene un repositorio por versión menor
+k8s_paquete: "1.37.2-1.1"                        # kubelet, kubeadm y kubectl
+containerd_paquete: "2.4.2-4~ubuntu.22.04~jammy" # containerd.io del repositorio de Docker
+flannel_version: "0.28.10"                       # red de pods
+flannel_url: "https://github.com/flannel-io/flannel/releases/download/v{{ flannel_version }}/kube-flannel.yml"
+red_pods: "10.244.0.0/16"                        # la red que Flannel espera por defecto
+puerto_app: 30080                                # NodePort de la aplicación web (el mismo que en app-ivan.yaml)

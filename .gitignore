@@ -11,6 +11,8 @@ tfplan
 kubeconfig-*.yaml
 # Parte 7: orden de unión al cluster (con su token) y kubectl de ivan (con su clave privada)
 generado/
+# Parte 7: inventario de Ansible que escribe Terraform en cada apply
+7-cluster/ansible/hosts
 
 # Registro de la consola que las boxes ubuntu/* de Vagrant escriben en la carpeta de la parte al arrancar
 *-cloudimg-console.log
