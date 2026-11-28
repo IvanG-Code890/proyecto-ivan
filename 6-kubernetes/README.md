@@ -1,8 +1,8 @@
-# Parte 6 — Kubernetes: los cuatro primeros contenedores (2 puntos)
+# Parte 6 — Kubernetes: los siete contenedores de la parte 5 (2 puntos)
 
-**Estado:** hecha y comprobada en clase (pcciberA-09).
+**Estado:** hecha y comprobada en casa (Ubuntu en WSL con Docker Desktop, 28/11/2026), también desde cero, con un cluster nuevo que descargó las imágenes de Docker Hub. La versión anterior, con los cuatro primeros contenedores, se comprobó en clase (pcciberA-09) el 04/11.
 
-Un único archivo, [`ivan-k8s.yaml`](ivan-k8s.yaml), despliega en Kubernetes los cuatro primeros contenedores de la [parte 5](../5-efk-php/README.md): PostgreSQL, Adminer, Apache y PHP. Cada uno tiene su Deployment y su Service. Los datos sensibles van en un Secret, y los de PostgreSQL, en un volumen persistente. El cluster es [kind](https://kind.sigs.k8s.io/), un Kubernetes de un nodo que corre dentro de un contenedor de Docker; lo describe [`kind-ivan.yaml`](kind-ivan.yaml).
+Un único archivo, [`ivan-k8s.yaml`](ivan-k8s.yaml), despliega en Kubernetes los siete contenedores de la [parte 5](../5-efk-php/README.md): PostgreSQL, Adminer, Apache y PHP, con la app y las páginas estáticas del ejemplo del profesor, y Fluentd, Elasticsearch y Kibana para los logs de Apache. Cada uno tiene su Deployment (Fluentd, un DaemonSet) y su Service. Los datos sensibles van en un Secret, y los de PostgreSQL y Elasticsearch, en volúmenes persistentes. El cluster es [kind](https://kind.sigs.k8s.io/), un Kubernetes de un nodo que corre dentro de un contenedor de Docker; lo describe [`kind-ivan.yaml`](kind-ivan.yaml).
 
 ```text
 navegador ──> port-forward :9092 ──> Service apache (NodePort 30092) ──> pod apache ──(.php)──> Service php:9000 ──> pod php ──┐
@@ -11,15 +11,21 @@ navegador ──> port-forward :9091 ──> Service adminer (NodePort 30091) �
                                                        Secret postgres-secreto ──> pod postgres <── Service postgres:5432
                                                        ConfigMap scriptinicial ──>      │
                                                                                 PVC ── PV (/data/postgres-ivan en el nodo)
+
+pod apache ──(su salida)──> /var/log/containers/apache-*.log en el nodo ──> pod fluentd (DaemonSet) ──┐
+                                                                                                      v
+navegador ──> port-forward :5601 ──> Service kibana (NodePort 30601) ──> pod kibana ──> Service elasticsearch:9200 ──> pod elasticsearch
+                                                                                                                            │
+                                                                                         PVC ── PV (/data/elasticsearch-ivan en el nodo)
 ```
 
 ```text
 6-kubernetes/
-├── ivan-k8s.yaml      namespace, Secret, ConfigMap, PV y PVC, y Deployment y Service para cada contenedor
+├── ivan-k8s.yaml      namespace, Secret, ConfigMaps, PV y PVC, y Deployment (o DaemonSet) y Service para cada contenedor
 └── kind-ivan.yaml     el cluster kind "ivan", con la versión de Kubernetes fijada
 ```
 
-Las imágenes de Apache y PHP salen de los Dockerfile de la parte 5 y están publicadas en Docker Hub: [`leviatan888/apache-ivan:1.0`](https://hub.docker.com/r/leviatan888/apache-ivan) y [`leviatan888/php-ivan:1.0`](https://hub.docker.com/r/leviatan888/php-ivan).
+Las imágenes de PHP, Apache y Fluentd salen de los Dockerfile de la parte 5 y están publicadas en Docker Hub: [`leviatan888/php-ivan:1.1`](https://hub.docker.com/r/leviatan888/php-ivan), [`leviatan888/apache-ivan:1.1`](https://hub.docker.com/r/leviatan888/apache-ivan) y [`leviatan888/fluentd-ivan:1.0`](https://hub.docker.com/r/leviatan888/fluentd-ivan).
 
 ## Índice
 
@@ -34,39 +40,41 @@ Las imágenes de Apache y PHP salen de los Dockerfile de la parte 5 y están pub
 
 | Requisito del enunciado | Dónde |
 | --- | --- |
-| Un archivo de Kubernetes que arranca los cuatro primeros contenedores de la parte 5 | [`ivan-k8s.yaml`](ivan-k8s.yaml): un Deployment y un Service para `postgres`, `adminer`, `php` y `apache`, en el namespace `ivan` |
-| Generar antes las imágenes del servidor PHP y del servidor web | Construidas con [`php/Dockerfile`](../5-efk-php/php/Dockerfile) y [`apache/Dockerfile`](../5-efk-php/apache/Dockerfile) de la parte 5 y subidas a Docker Hub con la etiqueta fija `1.0`. Ver [Levantar](#3-levantar) |
-| Volúmenes persistentes | El PersistentVolume `pv-postgres-ivan` y el PersistentVolumeClaim `pvc-postgres-ivan`, montado en `/var/lib/postgresql/data`. Los datos sobreviven al borrado del pod y a un `kubectl delete -f` |
+| Un archivo de Kubernetes que arranca los contenedores de la parte 5 | [`ivan-k8s.yaml`](ivan-k8s.yaml), en el namespace `ivan`: un Deployment y un Service para `postgres`, `adminer`, `php`, `apache`, `elasticsearch` y `kibana`, y un DaemonSet para `fluentd` |
+| Generar antes las imágenes del servidor PHP, de Apache y de Fluentd | Construidas con [`php/Dockerfile`](../5-efk-php/php/Dockerfile), [`apache/Dockerfile`](../5-efk-php/apache/Dockerfile) y [`fluentd/Dockerfile`](../5-efk-php/fluentd/Dockerfile) de la parte 5 y subidas a Docker Hub con etiquetas fijas. Ver [Levantar](#3-levantar) |
+| Volúmenes persistentes | Dos PersistentVolume con su PersistentVolumeClaim: `pv-postgres-ivan` (los datos de PostgreSQL) y `pv-elasticsearch-ivan` (los logs y el *data view* de Kibana). Sobreviven al borrado de los pods y a un `kubectl delete -f` |
 | Secretos para los datos sensibles | El Secret `postgres-secreto` (usuario, contraseña y base). PostgreSQL lo carga con `envFrom` y PHP con `secretKeyRef`. La contraseña no aparece en ningún otro objeto |
-| La base de datos se crea con un script | El ConfigMap `scriptinicial`, con `Productos.sql`, montado en `/docker-entrypoint-initdb.d/`, como en el ejemplo del enunciado |
+| La base de datos se crea con un script | El ConfigMap `scriptinicial`, con el `Productos.sql` de la parte 5, montado en `/docker-entrypoint-initdb.d/`, como en el ejemplo del enunciado |
 | La app PHP en el navegador | http://localhost:9092, con `kubectl port-forward`. Ver [Comprobar](#4-comprobar) |
+| Los logs de Apache en Elasticsearch y Kibana | Fluentd los lee del nodo y los guarda en índices `apache-AAAAMMDD`; Kibana, en http://localhost:5601, con el *data view* `apache-*` |
 | Opcional: probar kind | El cluster es kind |
 
 ## 2. Requisitos
 
-- **Docker**, el mismo de la parte 5. En pcciberA-09, Docker 29.5.2.
-- **kubectl y kind.** Se instalan sin `sudo` en `~/.local/bin`, que en clase ya está en el `PATH`, comprobando el sha256 de cada uno:
+- **Docker.** En casa, Docker Desktop 28.5.1 con la integración de WSL; en pcciberA-09, Docker 29.5.2.
+- **kubectl y kind.** Se instalan sin `sudo` en `~/.local/bin`, comprobando el sha256 de cada uno:
 
   ```bash
   cd "$(mktemp -d)"
   curl -fsSLo kubectl https://dl.k8s.io/release/v1.37.2/bin/linux/amd64/kubectl
   curl -fsSLo kubectl.sha256 https://dl.k8s.io/release/v1.37.2/bin/linux/amd64/kubectl.sha256
-  echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check          # "kubectl: La suma coincide"
+  echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check          # "kubectl: La suma coincide" (o "OK")
   curl -fsSLo kind-linux-amd64 https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64
   curl -fsSLo kind-linux-amd64.sha256sum https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64.sha256sum
-  sha256sum --check kind-linux-amd64.sha256sum                       # "kind-linux-amd64: La suma coincide"
+  sha256sum --check kind-linux-amd64.sha256sum                       # "kind-linux-amd64: La suma coincide" (o "OK")
   mkdir -p ~/.local/bin
   install -m 0755 kubectl ~/.local/bin/kubectl && install -m 0755 kind-linux-amd64 ~/.local/bin/kind
   kubectl version --client && kind version                           # v1.37.2 y kind v0.33.0
   ```
 
-  Si la carpeta `~/.local/bin` no existía, Ubuntu solo la añade al `PATH` al abrir una sesión nueva: cierra la terminal y abre otra. En casa, lo mismo dentro de Ubuntu (WSL). kind funciona también con Docker Desktop.
-- **Los puertos 9091 y 9092 libres** para el `port-forward`: la parte 5 tiene que estar parada (`docker compose down` en `5-efk-php`).
-- **Acceso a Docker Hub.**
-  - Las cuatro imágenes de los pods son públicas, y no hace falta sesión para descargarlas. Pero el nodo de kind las descarga sin sesión, y en clase cuentan para el límite de la IP del aula: son 4 descargas.
+  - Si la carpeta `~/.local/bin` no existía, Ubuntu solo la añade al `PATH` al abrir una sesión nueva: cierra la terminal y abre otra.
+  - En casa, Docker Desktop trae su propio kubectl (v1.34) en `/usr/local/bin`. `~/.local/bin` va antes en el `PATH`, así que se usa el v1.37.2: compruébalo con `command -v kubectl`.
+- **Los puertos 9091, 9092 y 5601 libres** para los `port-forward` (y el 9200, para mirar Elasticsearch): la parte 5 tiene que estar parada (`docker compose down` en `5-efk-php`).
+- **Acceso a los registros de imágenes.**
+  - Las siete imágenes de los pods son públicas, y no hace falta sesión para descargarlas. Cinco son de Docker Hub (`postgres`, `adminer` y las tres `leviatan888/…`), y en clase cuentan para el límite de descargas de la IP del aula. Elasticsearch y Kibana vienen de `docker.elastic.co`.
   - La imagen del nodo, `kindest/node`, la descarga Docker, así que usa tu `docker login` si lo has hecho.
   - Solo hace falta sesión, y con permiso de escritura, para volver a subir las imágenes.
-- **Recursos:** unos 0,8 GB de RAM con los cuatro pods, y 1 GB de disco para la imagen del nodo.
+- **Recursos:** unos 4,5 GB de RAM con los siete pods (medido en casa: 4,6 GB al arrancar y 3,9 GB después), y unos 3 GB de disco: 1,3 GB la imagen del nodo y 1,7 GB las de los pods, de las que Elasticsearch y Kibana son 1,2 GB.
 
 ## 3. Levantar
 
@@ -74,28 +82,32 @@ Los comandos se lanzan **dentro de la carpeta `6-kubernetes`**.
 
 ```bash
 cd 6-kubernetes
-kind create cluster --config kind-ivan.yaml        # unos 25 s; deja kubectl apuntando al contexto "kind-ivan"
+kind create cluster --config kind-ivan.yaml        # deja kubectl apuntando al contexto "kind-ivan"
 kubectl get nodes                                  # ivan-control-plane, Ready (tarda unos segundos)
-kubectl apply -f ivan-k8s.yaml                     # crea los 13 objetos
-kubectl -n ivan rollout status deploy/postgres deploy/adminer deploy/php deploy/apache
+kubectl apply -f ivan-k8s.yaml                     # crea los 22 objetos
+kubectl -n ivan rollout status deploy/postgres deploy/adminer deploy/php deploy/apache deploy/elasticsearch deploy/kibana ds/fluentd --timeout=10m
 ```
 
 - Es igual en casa y en clase. kind guarda la configuración de kubectl en `~/.kube/config`, fuera del repositorio.
-- La primera vez, el nodo descarga las cuatro imágenes de Docker Hub. En clase, los pods estaban `Running` en unos 35 segundos.
+- La primera vez, el nodo descarga las siete imágenes. En casa, todo estaba listo entre 5 y 12 minutos después del `kind create` (con el disco lento de casa, ver [Decisiones](#6-decisiones)). Lo último es Kibana, que en su primer arranque crea unos 30 índices internos en Elasticsearch.
+- Mientras Elasticsearch arranca, el pod de Fluentd sale como `Init:0/1`: espera a que conteste. Ver [Decisiones](#6-decisiones).
 - `Productos.sql` solo se ejecuta la primera vez, con el volumen vacío. Las siguientes, el log de postgres dice `Skipping initialization`.
 
 **Volver a generar las imágenes** (solo si cambia la app o un Dockerfile). Se construyen desde la carpeta de la parte 5, con una etiqueta nueva:
 
 ```bash
 cd ../5-efk-php
-docker login                                       # con un token de lectura y escritura
 docker build -t leviatan888/php-ivan:1.1 -f php/Dockerfile .
 docker build -t leviatan888/apache-ivan:1.1 -f apache/Dockerfile .
+docker build -t leviatan888/fluentd-ivan:1.0 fluentd
+docker login                                       # con un token de lectura y escritura
 docker push leviatan888/php-ivan:1.1
 docker push leviatan888/apache-ivan:1.1
+docker push leviatan888/fluentd-ivan:1.0
 ```
 
-Después se cambia `1.0` por `1.1` en las dos líneas `image:` de `ivan-k8s.yaml` y se vuelve a lanzar `kubectl apply -f ivan-k8s.yaml`. Si la etiqueta no cambia, Kubernetes no se entera de que la imagen es otra.
+- Después se cambia la etiqueta en las líneas `image:` de `ivan-k8s.yaml` y se vuelve a lanzar `kubectl apply -f ivan-k8s.yaml`. Si la etiqueta no cambia, Kubernetes no se entera de que la imagen es otra.
+- Para probar una imagen antes de subirla: `kind load docker-image leviatan888/php-ivan:1.1 --name ivan` la mete en el nodo sin pasar por Docker Hub.
 
 ## 4. Comprobar
 
@@ -103,10 +115,14 @@ Después se cambia `1.0` por `1.1` en las dos líneas `image:` de `ivan-k8s.yaml
 
 ```bash
 kubectl get all,pv,pvc,secret,configmap -n ivan
-kubectl -n ivan logs deploy/postgres | grep -E 'initdb.d|GRANT|CREATE TABLE|INSERT'
+kubectl -n ivan logs deploy/postgres | grep -E 'initdb.d|CREATE TABLE|INSERT'
 ```
 
-Se ven los cuatro pods `1/1 Running`, los Services `adminer` y `apache` como `NodePort` y `php` y `postgres` como `ClusterIP`. El PV y el PVC salen `Bound`, el Secret con `DATA 3` y el ConfigMap `scriptinicial`. En el log de postgres, la primera vez: `running /docker-entrypoint-initdb.d/Productos.sql`, `GRANT`, `CREATE TABLE` e `INSERT 0 2`.
+- Los siete pods salen `1/1 Running`.
+- Los Services `adminer`, `apache` y `kibana` son `NodePort`, y `php`, `postgres` y `elasticsearch`, `ClusterIP`.
+- Los dos PV y los dos PVC salen `Bound`, cada PVC con su PV.
+- El Secret sale con `DATA 3`, y están los ConfigMap `scriptinicial` y `fluentd-config`.
+- En el log de postgres, la primera vez: `running /docker-entrypoint-initdb.d/Productos.sql`, `CREATE TABLE` e `INSERT 0 2`.
 
 **2. La aplicación y Adminer.** `kubectl port-forward` lleva un puerto del PC a un Service del cluster y se queda en marcha hasta pulsar Ctrl+C. Se abre uno en cada terminal:
 
@@ -115,75 +131,129 @@ kubectl -n ivan port-forward svc/apache 9092:80        # terminal 1
 kubectl -n ivan port-forward svc/adminer 9091:8080     # terminal 2
 ```
 
-- http://localhost:9092: «Ivan Gastineau Laine» y la tabla Productos con sus dos filas, generada por PHP 8.4.27. Salida en clase (04/11/2026) de `curl -s http://localhost:9092/ | grep -o -E '<td>[^<]*</td>' | sed 's/<[^>]*>//g' | paste -sd'|'`:
+- http://localhost:9092: «PRODUCTOS DISPONIBLES», «Ivan Gastineau Laine» y la tabla Productos, cada fila con su foto:
 
-  ```text
-  1|MacBook Pro|Portátil ligero con sistema operativo macOS|Portatil|2|Samsung Pixel 10|Movil de alta gama|Smartphone
+  ```bash
+  curl -s http://localhost:9092/ | grep -oE "<img src='[^']*'></td><td>[^<]*</td><td>[^<]*" | sed -E "s#<img src='([^']*)'></td><td>([^<]*)</td><td>#\1 | \2 | #"
   ```
 
+  Salida en casa (28/11/2026):
+
+  ```text
+  foto1.png | Ordenador ASUS | Portátil ligero y muy recomendable
+  foto2.png | Ordenador MSI | Portatil alta gama
+  ```
+
+- Las páginas estáticas, servidas por Apache: http://localhost:9092/index.html («HOLA» y el nombre del autor), http://localhost:9092/foto1.png y http://localhost:9092/foto2.png.
 - http://localhost:9091: Adminer con Sistema PostgreSQL, servidor `postgres`, usuario `root`, contraseña `clave1` y base `ivan`. Entra, y en la lista de tablas aparece `productos`.
-- En Linux, el nodo de kind también se alcanza por su IP, sin `port-forward`: `kubectl get nodes -o wide` la da (en clase, `172.18.0.2`), y http://172.18.0.2:30092 abre la app. En Docker Desktop esa IP no se ve desde Windows: allí, siempre con `port-forward`.
+- En Linux, el nodo de kind también se alcanza por su IP, sin `port-forward`: `kubectl get nodes -o wide` la da (en clase, el 04/11, `172.18.0.2`), y http://172.18.0.2:30092 abre la app. En Docker Desktop esa IP no se ve desde Windows: allí, siempre con `port-forward`.
 
-**3. PHP sin acceso público:** `kubectl -n ivan get svc php` da `ClusterIP`, sin NodePort. Solo se llega a él desde dentro del cluster, a través de Apache.
+**3. Los logs llegan a Elasticsearch.** Recarga la página del 9092 unas cuantas veces y pregunta a Elasticsearch por el 9200, como dice el enunciado:
 
-**4. El Secret:** la contraseña está en el Secret y en ningún otro objeto.
+```bash
+kubectl -n ivan port-forward svc/elasticsearch 9200:9200     # terminal 3
+curl -s "http://localhost:9200/_cat/indices/apache-*?v&h=health,index,docs.count"
+curl -s "http://localhost:9200/apache-*/_search?size=2&sort=@timestamp:desc&_source=@timestamp,stream,log"
+```
+
+- Sale un índice por día (`apache-20261128`, en `yellow`: con un solo nodo, la réplica no tiene dónde ir) con un documento por línea de log.
+- Cada documento tiene la línea (`log`), si salió por la salida estándar o por la de errores (`stream`: los accesos, como `"GET / HTTP/1.1" 200 814`, en `stdout`; los mensajes de Apache, como `AH00489: Apache/2.4.69 (Unix) configured`, en `stderr`), la hora (`@timestamp`) y el archivo del nodo del que salió (`@log_name`).
+- Mientras se depura, `kubectl -n ivan logs ds/fluentd` enseña cada línea que llega.
+
+**4. Kibana:**
+
+```bash
+kubectl -n ivan port-forward svc/kibana 5601:5601            # terminal 4
+```
+
+En http://localhost:5601: menú (☰) → **Discover** → **Create data view**. Nombre: `Logs de Apache`. *Index pattern*: `apache-*`. *Timestamp field*: `@timestamp`. **Save data view to Kibana**. Salen las líneas de log de Apache. Si no sale nada, amplía el rango de tiempo, arriba a la derecha (por ejemplo, *Last 24 hours*). Lo mismo, sin el navegador, con la API de Kibana:
+
+```bash
+curl -s -X POST http://localhost:5601/api/data_views/data_view -H 'kbn-xsrf: true' -H 'Content-Type: application/json' \
+  -d '{"data_view":{"title":"apache-*","name":"Logs de Apache","timeFieldName":"@timestamp"}}'
+```
+
+El *data view* se guarda en Elasticsearch, en su volumen persistente. Hasta que Kibana está listo, http://localhost:5601 responde «Kibana server is not ready yet».
+
+**5. PHP sin acceso público:** `kubectl -n ivan get svc php` da `ClusterIP`, sin NodePort. Solo se llega a él desde dentro del cluster, a través de Apache.
+
+**6. El Secret:** la contraseña está en el Secret y en ningún otro objeto.
 
 ```bash
 kubectl -n ivan get pods -o yaml | grep -c clave1                 # 0
-kubectl -n ivan get configmap scriptinicial -o yaml | grep -c clave1   # 0
+kubectl -n ivan get configmap -o yaml | grep -c clave1            # 0
 kubectl -n ivan get secret postgres-secreto -o jsonpath='{.data.POSTGRES_PASSWORD}'   # Y2xhdmUx
 ```
 
-`Y2xhdmUx` es `clave1` en base64: un Secret está codificado, no cifrado. En la definición de los pods, PHP recibe `DB_PASSWORD` como una referencia, `secretKeyRef: postgres-secreto / POSTGRES_PASSWORD`, no como un valor.
+`Y2xhdmUx` es `clave1` en base64: un Secret está codificado, no cifrado. En la definición de los pods, PHP recibe `BBDD_USUARIO` y `BBDD_CLAVE` como referencias (`secretKeyRef: postgres-secreto / POSTGRES_USER` y `POSTGRES_PASSWORD`), no como valores.
 
-**5. Persistencia:**
+**7. Persistencia:** se borran los pods de PostgreSQL y de Elasticsearch, y sus Deployments crean otros.
 
 ```bash
-kubectl -n ivan delete pod -l app=postgres         # el Deployment crea otro pod
-kubectl -n ivan rollout status deploy/postgres
+kubectl -n ivan delete pod -l 'app in (postgres,elasticsearch)'
+kubectl -n ivan wait --for=condition=Ready pod -l 'app in (postgres,elasticsearch)' --timeout=5m
 kubectl -n ivan logs deploy/postgres | grep 'Skipping initialization'
+kubectl -n ivan exec deploy/elasticsearch -c elasticsearch -- curl -s "localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5m"
 ```
 
-La tabla sigue en http://localhost:9092. Probado en clase también con una fila añadida a mano, que siguió ahí después de borrar el pod, y después de un `kubectl delete -f ivan-k8s.yaml` y un nuevo `kubectl apply`.
+- Se espera con `kubectl wait`, y no con `kubectl rollout status`: al borrar un pod, el Deployment no cambia, y `rollout status` puede dar la espera por terminada antes de que el pod nuevo esté listo (pasó al probarlo en casa: la tabla salió vacía).
+- Al arrancar, Elasticsearch tarda en volver a abrir sus índices (en casa, hasta 2 minutos). Hasta que el último comando dice `"status":"yellow"`, el índice de Apache puede salir en `red`, y Fluentd guarda los logs nuevos y los reenvía después (en su log, `failed to flush the buffer` y luego `retry succeeded`). Kibana puede tardar un minuto más en volver: mientras, responde «Kibana server is not ready yet».
+- Después, la tabla sigue en http://localhost:9092, y los logs de antes y el *data view* siguen en Kibana.
+- Probado en casa borrando a la vez los pods de PostgreSQL, Elasticsearch, Fluentd y Apache, y también solo los de PostgreSQL y Elasticsearch: todo volvió solo, sin perder ni duplicar ninguna línea.
 
-**Capturas:** el profesor no las pide. Si hicieran falta: la terminal con `kubectl get all,pv,pvc,secret,configmap -n ivan`, y el navegador en http://localhost:9092 con la tabla.
+**Capturas:** el profesor no las pide. Si hicieran falta: la terminal con `kubectl get all,pv,pvc,secret,configmap -n ivan`, el navegador en http://localhost:9092 con la tabla, y Kibana → Discover con el *data view* `apache-*`.
 
 ## 5. Parar y limpiar
 
 ```bash
 # Ctrl+C en las terminales de los port-forward
-kubectl delete -f ivan-k8s.yaml        # borra los 13 objetos; los datos siguen en el nodo
-kind delete cluster --name ivan        # borra el cluster entero, y con él los datos de PostgreSQL
+kubectl delete -f ivan-k8s.yaml        # borra los 22 objetos; los datos siguen en el nodo
+kind delete cluster --name ivan        # borra el cluster entero, y con él todos los datos
 ```
 
-- Después de `kubectl delete -f`, un nuevo `kubectl apply -f ivan-k8s.yaml` vuelve a encontrar los datos: el PV apunta a la misma carpeta del nodo, `/data/postgres-ivan`.
+- Después de `kubectl delete -f`, un nuevo `kubectl apply -f ivan-k8s.yaml` vuelve a encontrar los datos: los PV apuntan a las mismas carpetas del nodo, `/data/postgres-ivan` y `/data/elasticsearch-ivan`.
 - **Después de reiniciar el PC:**
   - El nodo de kind es un contenedor de Docker (`ivan-control-plane`), con la política de reinicio `on-failure`, y kind no garantiza que vuelva solo. Si `docker ps` no lo muestra, se arranca con `docker start ivan-control-plane`.
-  - Probado en clase con `docker stop` y `docker start` del nodo: la API volvió en 7 segundos, los cuatro pods se reiniciaron solos y los datos seguían.
+  - Probado en clase (04/11) con `docker stop` y `docker start` del nodo, y también tras un reinicio real del PC (06/11), con los cuatro primeros pods: la API volvió en segundos, los pods se reiniciaron solos y los datos seguían.
   - Durante el primer medio minuto, la app puede dar **HTTP 500**, con `AH00898: DNS lookup failure for: php` en `kubectl -n ivan logs deploy/apache`. Es el DNS del cluster (CoreDNS), que todavía está arrancando: basta con esperar a que `kubectl -n kube-system get pods` lo muestre todo `1/1`.
   - Los `port-forward` se cortan al parar el nodo: hay que volver a lanzarlos.
   - Si el cluster no vuelve a estar `Ready`, se borra con `kind delete cluster --name ivan` y se crea de nuevo. Los datos se pierden.
-- Para empezar con la base de datos vacía, sin borrar el cluster: `kubectl delete -f ivan-k8s.yaml && docker exec ivan-control-plane rm -rf /data/postgres-ivan` y otra vez `kubectl apply`.
+- **Para empezar con los datos vacíos, sin borrar el cluster:** `kubectl delete -f ivan-k8s.yaml`, después `docker exec ivan-control-plane rm -rf /data/postgres-ivan /data/elasticsearch-ivan /var/lib/fluentd-ivan`, y otra vez `kubectl apply`. `/var/lib/fluentd-ivan` guarda hasta dónde ha leído Fluentd cada archivo de log.
 
 ## 6. Decisiones
 
 - **kind, el cluster que sugiere el enunciado,** con la imagen del nodo fijada en [`kind-ivan.yaml`](kind-ivan.yaml): `kindest/node:v1.37.0` con su sha256, la de kind v0.33.0. Así cualquier PC crea el mismo cluster. kubectl v1.37.2 es de la misma versión de Kubernetes.
 - **El userns-remap del Docker del aula no estorba:** kind lo detecta y arranca el contenedor del nodo con `--userns=host` (comprobado con `docker inspect`: `UsernsMode=host`).
-- **Imágenes en Docker Hub, públicas y con la etiqueta fija `1.0`:**
+- **Imágenes en Docker Hub, públicas y con etiquetas fijas** (`1.1` para PHP y Apache, que con la app del profesor sustituyen a las `1.0`, y `1.0` para Fluentd):
   - Funcionan en cualquier cluster, sin construir nada después del `git clone`.
   - Con `latest`, Kubernetes las descargaría cada vez que crea un pod (`imagePullPolicy: Always`); con una etiqueta fija, solo la primera.
   - No llevan ninguna contraseña: la reciben del Secret al arrancar.
-  - La otra forma, `kind load docker-image`, solo sirve para kind y obliga a construir las imágenes en cada PC antes de desplegar.
-- **Los Services se llaman como los servicios del compose** (`postgres`, `php`). La configuración de Apache apunta a `php:9000` y la app a `postgres`, y dentro del namespace Kubernetes resuelve esos nombres por DNS. Por eso las imágenes de la parte 5 sirven sin cambios.
+  - La otra forma, `kind load docker-image`, solo sirve para kind y obliga a construir las imágenes en cada PC antes de desplegar. Se usa solo para probarlas antes de subirlas.
+- **Los Services se llaman como los servicios del compose** (`postgres`, `php`, `elasticsearch`). Apache apunta a `php:9000`, la app a `postgres` y Fluentd y Kibana a `elasticsearch:9200`, y dentro del namespace Kubernetes resuelve esos nombres por DNS. Por eso las imágenes de la parte 5 sirven sin cambios.
 - **El Secret, dentro del YAML con `stringData`:** basta un `kubectl apply` para desplegarlo todo. La contraseña es la que fija el enunciado, y ya está en la parte 5. Si no se quisiera en el repositorio, se quitaría el Secret del archivo y se crearía antes, a mano, con `kubectl -n ivan create secret generic postgres-secreto --from-literal=POSTGRES_USER=root --from-literal=POSTGRES_PASSWORD=… --from-literal=POSTGRES_DB=ivan`.
-- **El ConfigMap no lleva la línea `ALTER ROLE root WITH LOGIN PASSWORD 'clave1'`** del script del profesor. Un ConfigMap no es secreto, y con esa línea la contraseña quedaría fuera del Secret. No hace falta: con `POSTGRES_USER` y `POSTGRES_PASSWORD`, la imagen ya crea root con esa clave. El resto del script es el mismo de la parte 5, con la base `ivan`.
-- **PV explícito con `hostPath` y `storageClassName: manual`:** se ve en el archivo qué volumen se usa y dónde están los datos. `manual` hace que el PVC se enlace a este PV y no a uno nuevo de la StorageClass por defecto de kind (`standard`). Con `persistentVolumeReclaimPolicy: Retain`, borrar el PVC no borra los datos.
-- **`PGDATA` en una subcarpeta (`/var/lib/postgresql/data/pgdata`):** PostgreSQL no inicializa en una carpeta que no esté vacía, por ejemplo si un disco trae `lost+found`. La subcarpeta lo evita con cualquier tipo de volumen.
-- **`strategy: Recreate` en postgres:** al actualizar, el pod viejo se para antes de arrancar el nuevo. Con la estrategia por defecto habría un momento con dos PostgreSQL sobre los mismos datos.
-- **`readinessProbe` con `pg_isready` en postgres:** el Service solo le manda conexiones cuando acepta conexiones por la red. Mientras ejecuta `Productos.sql`, solo escucha en un socket local. Es lo mismo que el `healthcheck` de la parte 5.
+- **El ConfigMap `scriptinicial` es el `Productos.sql` de la parte 5** (el del ejemplo del profesor, con la columna `foto`), sin la línea `ALTER ROLE root WITH LOGIN PASSWORD 'clave1'` del ejemplo del enunciado. Un ConfigMap no es secreto, y con esa línea la contraseña quedaría fuera del Secret. No hace falta: con `POSTGRES_USER` y `POSTGRES_PASSWORD`, la imagen ya crea root con esa clave.
+- **PHP recibe las variables que lee la app del profesor:** `BBDD_CADENA_CONEXION` (`pgsql:host=postgres;port=5432;dbname=ivan`), `BBDD_USUARIO` y `BBDD_CLAVE`, las dos últimas del Secret.
+- **PV explícitos con `hostPath` y `storageClassName: manual`:** se ve en el archivo qué volumen se usa y dónde están los datos. `manual` hace que cada PVC se enlace a un PV del archivo y no a uno nuevo de la StorageClass por defecto de kind (`standard`), y **`volumeName`** fija a cuál: los dos PV son `manual` y de 1Gi, y sin él PostgreSQL podría quedarse con el de Elasticsearch. Con `persistentVolumeReclaimPolicy: Retain`, borrar el PVC no borra los datos.
+- **PostgreSQL:**
+  - **`PGDATA` en una subcarpeta (`/var/lib/postgresql/data/pgdata`):** PostgreSQL no inicializa en una carpeta que no esté vacía, por ejemplo si un disco trae `lost+found`. La subcarpeta lo evita con cualquier tipo de volumen.
+  - **`strategy: Recreate`:** al actualizar, el pod viejo se para antes de arrancar el nuevo. Con la estrategia por defecto habría un momento con dos PostgreSQL sobre los mismos datos. Lo mismo en Elasticsearch.
+  - **`readinessProbe` con `pg_isready`:** el Service solo le manda conexiones cuando acepta conexiones por la red. Mientras ejecuta `Productos.sql`, solo escucha en un socket local. Es lo mismo que el `healthcheck` de la parte 5.
+- **Fluentd, un DaemonSet que lee los logs del nodo:**
+  - En Kubernetes no existe el driver de logging `fluentd` de Docker de la parte 5. El nodo guarda en un archivo lo que escribe cada contenedor (`/var/log/containers/<pod>_<namespace>_<contenedor>-<id>.log`), y Fluentd lo lee con `@type tail`, solo los de Apache. Es la forma habitual en Kubernetes.
+  - Un DaemonSet pone un pod de Fluentd en cada nodo, porque cada nodo guarda los logs de sus contenedores. En kind, hay uno.
+  - Monta `/var/log` del nodo, solo lectura, y se ejecuta como root, porque esos archivos solo los puede leer root. La imagen es la de la parte 5, por su plugin de Elasticsearch; su configuración va en el ConfigMap `fluentd-config`, que sustituye a la `fluent.conf` de la imagen.
+  - Cada línea viene en el formato del runtime del nodo (CRI): `hora stdout|stderr F línea`. Un `<parse>` con una expresión regular la separa en `@timestamp`, `stream` y `log`.
+  - `read_from_head` lee cada archivo nuevo desde el principio (no se pierden los mensajes de arranque de Apache), y el `pos_file` en una carpeta del nodo (`/var/lib/fluentd-ivan`) recuerda hasta dónde ha leído: si el pod de Fluentd se reinicia, no repite líneas.
+  - **Espera a Elasticsearch con un initContainer**, como el `depends_on` con `service_healthy` de la parte 5. Sin él, al probarlo en casa, el plugin no encontraba Elasticsearch al arrancar y Fluentd se caía y volvía a arrancar cada segundo durante casi tres minutos, con miles de líneas de error. El initContainer usa la misma imagen (Ruby ya viene en ella, así no se descarga otra) y pregunta cada 3 segundos por `/_cluster/health`.
+  - **Cada línea tiene un identificador propio:** el filtro `elasticsearch_genid` calcula un hash con su contenido y su hora, y el plugin lo usa como `_id` del documento. Al probarlo en casa, Elasticsearch tardaba más de los 5 segundos que espera el plugin por defecto, el plugin reenviaba el bloque, y cada línea quedaba **dos veces**. Con el hash, un reenvío sobrescribe el documento en vez de duplicarlo; además, `request_timeout` pasa a 30 segundos.
+- **Elasticsearch, como en la parte 5:** un solo nodo, sin seguridad (`xpack.security.enabled: false`), `node.store.allow_mmap: false` (así el nodo no necesita `vm.max_map_count=262144`) y 1 GB de memoria para Java.
+  - Se ejecuta con el usuario 1000, y la carpeta del nodo la crea root: un initContainer, como root, se la da con `chown` antes de arrancar.
+  - Un Deployment con `Recreate` y no un StatefulSet: con una sola réplica y un PV explícito, es lo mismo que PostgreSQL y más sencillo.
+  - Service `ClusterIP`: en la parte 5 tampoco publicaba ningún puerto. Solo lo usan Fluentd y Kibana, desde dentro; para mirarlo, `port-forward` en el 9200.
+- **Kibana:** `ELASTICSEARCH_HOSTS: http://elasticsearch:9200`, y una `readinessProbe` a `/api/status`, que responde 503 hasta que su web funciona.
 - **Un Deployment por contenedor,** como recomienda el profesor: la base de datos y la aplicación nunca en el mismo pod.
-- **NodePort para Adminer y Apache, ClusterIP para PHP y PostgreSQL:** se mantiene lo de la parte 5, donde solo se publicaban Adminer y Apache. Con kind se entra con `port-forward`, en los mismos puertos que en la parte 5 (9091 y 9092). En un cluster de varias máquinas, los NodePort 30091 y 30092 responden en la IP de cualquier nodo.
+- **NodePort para Adminer, Apache y Kibana, ClusterIP para PHP, PostgreSQL y Elasticsearch:** se mantiene lo de la parte 5, donde solo se publicaban Adminer, Apache y Kibana (Fluentd solo publicaba el 24224 para el Docker del propio PC, y aquí no recibe nada por la red). Con kind se entra con `port-forward`, en los mismos puertos que en la parte 5 (9091, 9092 y 5601). En un cluster de varias máquinas, los NodePort 30091, 30092 y 30601 responden en la IP de cualquier nodo.
 - **El código va dentro de las imágenes, no en un volumen,** como recomienda el enunciado.
-- **Sin Fluentd, Elasticsearch ni Kibana:** el enunciado pide solo los cuatro primeros contenedores. Apache escribe sus logs en la salida estándar, y se ven con `kubectl -n ivan logs deploy/apache`.
+- **El disco de casa es lento para Elasticsearch:** en Docker Desktop, cada escritura sincronizada (`fsync`) tardaba unos 180 ms (medido con `dd … oflag=dsync` dentro del nodo), y Elasticsearch llegó a tardar 47 segundos en guardar su estado. Por eso, en casa, Kibana tarda unos minutos en su primer arranque y los índices tardan en volver a abrirse tras reiniciar Elasticsearch. No cambia nada del archivo: solo hay que esperar.
 
 [Volver al índice](../README.md)

@@ -15,7 +15,7 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | 3 | [3-ansible](3-ansible/README.md) | Playbook sobre WEB2ivan y WEB3ivan, las VMs de Terraform: usuario `ivan`, nginx en lugar de apache2 y `ejemplo.html` | 1 | Hecha |
 | 4 | [4-balanceador](4-balanceador/README.md) | Balanceador nginx delante de un Apache (`ivan1`) y un nginx (`ivan2`) con Docker Compose | 1 | Hecha |
 | 5 | [5-efk-php](5-efk-php/README.md) | Siete contenedores: PostgreSQL, Adminer, Apache, PHP, Fluentd, Elasticsearch y Kibana | 2 | Hecha |
-| 6 | [6-kubernetes](6-kubernetes/README.md) | PostgreSQL, Adminer, Apache y PHP en Kubernetes, con volúmenes persistentes y secretos | 2 | Hecha |
+| 6 | [6-kubernetes](6-kubernetes/README.md) | Los siete contenedores de la parte 5 en Kubernetes (kind), con volúmenes persistentes y secretos | 2 | Hecha |
 | 7 | [7-cluster](7-cluster/README.md) | Cluster Kubernetes de tres VMs de Proxmox: Terraform las crea con el usuario `ivan`, Ansible instala Kubernetes (kubeadm) y despliega un nginx con el nombre del autor | 2 | Hecha |
 
 ## Cómo usar este repositorio
@@ -36,7 +36,7 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | Partes 2 y 3: el Proxmox (VM de VMware) con sus VMs | Toda la RAM que se le asigne en VMware, porque la VM acaba ocupándola entera en el PC (24 GB en pcciberA-09) |
 | Parte 4: tres contenedores | Menos de 0,5 GB |
 | Parte 5: siete contenedores (Elasticsearch y Kibana son los que más ocupan) | 3–4 GB |
-| Parte 6: Kubernetes con cuatro pods | 2–3 GB |
+| Parte 6: Kubernetes con siete pods (como en la parte 5, Elasticsearch y Kibana son los que más ocupan) | 4–5 GB |
 | Parte 7: tres VMs más en el mismo Proxmox | 7 GB dentro del Proxmox: con las de la parte 2, usa 14 GB de sus 24 |
 
 ## Requisitos

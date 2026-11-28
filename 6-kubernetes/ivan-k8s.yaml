@@ -1,5 +1,6 @@
-# Parte 6 - Ivan: PostgreSQL, Adminer, PHP y Apache (los cuatro primeros contenedores de la parte 5) en Kubernetes
-# Los Services se llaman como los servicios del compose (postgres, php): así las imágenes funcionan sin cambios
+# Parte 6 - Ivan: los siete contenedores de la parte 5 en Kubernetes: PostgreSQL, Adminer, Apache y PHP,
+# y los logs de Apache por Fluentd a Elasticsearch y Kibana
+# Los Services se llaman como los servicios del compose (postgres, php, elasticsearch): así las imágenes funcionan sin cambios
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -17,8 +18,9 @@ stringData:
   POSTGRES_PASSWORD: clave1
   POSTGRES_DB: ivan
 ---
-# Script de inicio de la base de datos (el del profesor). Sin el ALTER ROLE con la contraseña:
-# la clave solo está en el Secret, y root ya se crea con ella
+# Script de inicio de la base de datos: el Productos.sql de la parte 5 (el del ejemplo del profesor, con la
+# columna foto). Sin el ALTER ROLE con la contraseña del ejemplo del enunciado: la clave solo está en el
+# Secret, y root ya se crea con ella
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -26,16 +28,15 @@ metadata:
   namespace: ivan
 data:
   Productos.sql: |
-    GRANT ALL PRIVILEGES ON DATABASE ivan TO root;
     CREATE TABLE Productos(
       idProducto serial PRIMARY KEY,
-      nombre varchar(50) NOT NULL,
+      nombre varchar(100) NOT NULL,
       descripcion varchar(500) NOT NULL,
-      tipo varchar(50) NOT NULL
+      foto varchar(100) NOT NULL
     ) ;
-    INSERT INTO Productos (idProducto, nombre, descripcion, tipo) VALUES
-    (1, 'MacBook Pro', 'Portátil ligero con sistema operativo macOS', 'Portatil'),
-    (2, 'Samsung Pixel 10','Movil de alta gama', 'Smartphone');
+    INSERT INTO Productos (idProducto, nombre, descripcion, foto) VALUES
+    (1, 'Ordenador ASUS', 'Portátil ligero y muy recomendable', 'foto1.png'),
+    (2, 'Ordenador MSI', 'Portatil alta gama', 'foto2.png');
 ---
 # Volumen persistente: una carpeta del nodo. Retain: si se borra el PVC, los datos se quedan
 apiVersion: v1
@@ -61,6 +62,8 @@ metadata:
   namespace: ivan
 spec:
   storageClassName: manual
+  # Este PV y no otro: el de Elasticsearch también es "manual" y de 1Gi, y podrían cruzarse
+  volumeName: pv-postgres-ivan
   accessModes:
     - ReadWriteOnce
   resources:
@@ -187,24 +190,17 @@ spec:
     spec:
       containers:
         - name: php
-          image: leviatan888/php-ivan:1.0
-          # Las variables que lee index.php: los datos sensibles, desde el Secret
+          image: leviatan888/php-ivan:1.1
+          # Las variables que lee index.php (la app del profesor, con $_ENV): usuario y clave, desde el Secret
           env:
-            - name: DB_HOST
-              value: postgres
-            - name: DB_PORT
-              value: "5432"
-            - name: DB_NAME
-              valueFrom:
-                secretKeyRef:
-                  name: postgres-secreto
-                  key: POSTGRES_DB
-            - name: DB_USER
+            - name: BBDD_CADENA_CONEXION
+              value: "pgsql:host=postgres;port=5432;dbname=ivan"
+            - name: BBDD_USUARIO
               valueFrom:
                 secretKeyRef:
                   name: postgres-secreto
                   key: POSTGRES_USER
-            - name: DB_PASSWORD
+            - name: BBDD_CLAVE
               valueFrom:
                 secretKeyRef:
                   name: postgres-secreto
@@ -225,7 +221,7 @@ spec:
     - port: 9000
       targetPort: 9000
 ---
-# 3. Apache, que pasa los .php a php:9000 (imagen de la parte 5, subida a Docker Hub)
+# 3. Apache, que sirve las páginas estáticas y pasa los .php a php:9000 (imagen de la parte 5, subida a Docker Hub)
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -243,7 +239,7 @@ spec:
     spec:
       containers:
         - name: apache
-          image: leviatan888/apache-ivan:1.0
+          image: leviatan888/apache-ivan:1.1
           ports:
             - containerPort: 80
 ---
@@ -261,3 +257,279 @@ spec:
     - port: 80
       targetPort: 80
       nodePort: 30092
+---
+# Configuración de Fluentd en Kubernetes. Sustituye a la fluent.conf de la imagen (la de la parte 5)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluentd-config
+  namespace: ivan
+data:
+  fluent.conf: |
+    # En Kubernetes no existe el driver fluentd de Docker: Fluentd lee los logs de Apache de los archivos
+    # donde el nodo guarda la salida de cada contenedor: /var/log/containers/<pod>_<namespace>_<contenedor>-<id>.log
+    <source>
+      @type tail
+      path /var/log/containers/apache-*_ivan_apache-*.log
+      # Hasta dónde ha leído cada archivo, en una carpeta del nodo: si el pod de Fluentd se reinicia, no repite líneas
+      pos_file /fluentd/pos/apache.pos
+      # Un archivo nuevo se lee desde el principio: no se pierden los logs de arranque de Apache
+      read_from_head true
+      # Busca archivos nuevos cada 5 s (por defecto, 60): cada pod nuevo de Apache escribe en otro archivo
+      refresh_interval 5
+      # La etiqueta apache.<ruta del archivo>: la recoge el mismo <match apache.**> de la parte 5
+      tag apache.*
+      # Cada línea viene en el formato del runtime (CRI): "hora stdout|stderr F|P línea"
+      <parse>
+        @type regexp
+        expression /^(?<time>[^ ]+) (?<stream>stdout|stderr) (?<logtag>[^ ]*) (?<log>.*)$/
+        time_format %Y-%m-%dT%H:%M:%S.%N%:z
+      </parse>
+    </source>
+
+    # Un identificador para cada línea, calculado con su contenido y su hora (_hash)
+    <filter apache.**>
+      @type elasticsearch_genid
+      hash_id_key _hash
+      use_record_as_seed true
+      use_entire_record true
+      include_time_in_seed true
+    </filter>
+
+    <match apache.**>
+      @type copy
+      <store>
+        @type elasticsearch
+        host elasticsearch
+        port 9200
+        # Si Elasticsearch tarda en contestar, Fluentd reenvía el bloque. Con el identificador de cada línea
+        # como _id, el reenvío sobrescribe el documento en lugar de duplicarlo
+        id_key _hash
+        remove_keys _hash
+        # Por defecto, 5 s: con un disco lento (Kibana crea unos 30 índices al arrancar) no basta
+        request_timeout 30s
+        # Un índice por día: apache-AAAAMMDD, con el campo @timestamp que necesita Kibana
+        logstash_format true
+        logstash_prefix apache
+        logstash_dateformat %Y%m%d
+        include_tag_key true
+        tag_key @log_name
+        <buffer>
+          flush_interval 1s
+        </buffer>
+      </store>
+      # Copia en la salida de Fluentd: se ven con "kubectl -n ivan logs ds/fluentd"
+      <store>
+        @type stdout
+      </store>
+    </match>
+---
+# 5. Fluentd: un DaemonSet, un pod en cada nodo, porque cada nodo guarda los logs de sus contenedores
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluentd
+  namespace: ivan
+spec:
+  selector:
+    matchLabels:
+      app: fluentd
+  template:
+    metadata:
+      labels:
+        app: fluentd
+    spec:
+      # Espera a que Elasticsearch conteste, como el depends_on (service_healthy) de la parte 5. Sin esto, el plugin
+      # no lo encuentra al arrancar y Fluentd se cae y vuelve a arrancar cada segundo, hasta que lo encuentra
+      initContainers:
+        - name: esperar-elasticsearch
+          image: leviatan888/fluentd-ivan:1.0
+          command:
+            - ruby
+            - -rnet/http
+            - -e
+            - |
+              $stdout.sync = true
+              until (Net::HTTP.get_response(URI("http://elasticsearch:9200/_cluster/health")).is_a?(Net::HTTPSuccess) rescue false)
+                puts "Esperando a Elasticsearch..."
+                sleep 3
+              end
+              puts "Elasticsearch contesta"
+      containers:
+        - name: fluentd
+          # La imagen de la parte 5: Fluentd con el plugin de Elasticsearch
+          image: leviatan888/fluentd-ivan:1.0
+          # Como root (la imagen usa el usuario fluent): los logs del nodo solo los puede leer root
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          volumeMounts:
+            - name: config
+              mountPath: /fluentd/etc
+            - name: logs
+              mountPath: /var/log
+              readOnly: true
+            - name: pos
+              mountPath: /fluentd/pos
+      volumes:
+        - name: config
+          configMap:
+            name: fluentd-config
+        # Los logs del nodo. /var/log/containers son enlaces a /var/log/pods, que también está dentro
+        - name: logs
+          hostPath:
+            path: /var/log
+            type: Directory
+        - name: pos
+          hostPath:
+            path: /var/lib/fluentd-ivan
+            type: DirectoryOrCreate
+---
+# Volumen persistente de Elasticsearch: los índices de logs y el data view de Kibana
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-elasticsearch-ivan
+spec:
+  storageClassName: manual
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: /data/elasticsearch-ivan
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-elasticsearch-ivan
+  namespace: ivan
+spec:
+  storageClassName: manual
+  volumeName: pv-elasticsearch-ivan
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+# 6. Elasticsearch: un solo nodo y sin seguridad (contraseñas y TLS), como en la parte 5
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: elasticsearch
+  namespace: ivan
+spec:
+  replicas: 1
+  # Como PostgreSQL: dos Elasticsearch no pueden usar la misma carpeta de datos
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: elasticsearch
+  template:
+    metadata:
+      labels:
+        app: elasticsearch
+    spec:
+      # Elasticsearch se ejecuta con el usuario 1000 (grupo 0), y la carpeta del nodo la crea root:
+      # antes de arrancar, un contenedor como root se la da
+      initContainers:
+        - name: permisos
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.19.24
+          command: ["chown", "-R", "1000:0", "/usr/share/elasticsearch/data"]
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: datos
+              mountPath: /usr/share/elasticsearch/data
+      containers:
+        - name: elasticsearch
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.19.24
+          env:
+            - name: discovery.type
+              value: single-node
+            - name: xpack.security.enabled
+              value: "false"
+            # Sin mmap no necesita vm.max_map_count=262144 en el nodo
+            - name: node.store.allow_mmap
+              value: "false"
+            # Sin límite, calcula su memoria a partir de toda la RAM del PC
+            - name: ES_JAVA_OPTS
+              value: -Xms1g -Xmx1g
+          ports:
+            - containerPort: 9200
+          # Listo cuando contesta su API, como el healthcheck de la parte 5
+          readinessProbe:
+            httpGet:
+              path: /_cluster/health
+              port: 9200
+            periodSeconds: 10
+          volumeMounts:
+            - name: datos
+              mountPath: /usr/share/elasticsearch/data
+      volumes:
+        - name: datos
+          persistentVolumeClaim:
+            claimName: pvc-elasticsearch-ivan
+---
+# ClusterIP: como en la parte 5, solo lo usan Fluentd y Kibana, desde dentro
+apiVersion: v1
+kind: Service
+metadata:
+  name: elasticsearch
+  namespace: ivan
+spec:
+  selector:
+    app: elasticsearch
+  ports:
+    - port: 9200
+      targetPort: 9200
+---
+# 7. Kibana, conectado a Elasticsearch
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kibana
+  namespace: ivan
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kibana
+  template:
+    metadata:
+      labels:
+        app: kibana
+    spec:
+      containers:
+        - name: kibana
+          image: docker.elastic.co/kibana/kibana:8.19.24
+          env:
+            - name: ELASTICSEARCH_HOSTS
+              value: http://elasticsearch:9200
+          ports:
+            - containerPort: 5601
+          # Listo cuando su web funciona: hasta entonces /api/status responde 503 ("Kibana server is not ready yet")
+          readinessProbe:
+            httpGet:
+              path: /api/status
+              port: 5601
+            periodSeconds: 10
+---
+# NodePort: accesible desde fuera del cluster, como el 5601 de la parte 5
+apiVersion: v1
+kind: Service
+metadata:
+  name: kibana
+  namespace: ivan
+spec:
+  type: NodePort
+  selector:
+    app: kibana
+  ports:
+    - port: 5601
+      targetPort: 5601
+      nodePort: 30601
