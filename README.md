@@ -43,27 +43,27 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 
 **Equipo:** virtualización activada en la BIOS (Intel VT-x o AMD-V), 16 GB de RAM o más y espacio en disco para las VMs y las imágenes de Docker.
 
-**Software.** Son las versiones con las que se ha probado en casa; las del aula se anotarán al probarlo allí.
+**Software.** Son las versiones con las que se ha probado cada parte: en pcciberA-09, el PC del aula donde se revisa la práctica, y la parte 6 también en casa (Windows 11 con WSL 2 y Ubuntu 24.04). La versión actual de la parte 6, con los siete contenedores, de momento solo se ha probado en casa.
 
-| Herramienta | Partes | Versión probada en casa |
-| --- | --- | --- |
-| git | Todas | 2.43.0 |
-| VirtualBox | 1 | 7.2.14 |
-| Vagrant | 1 | 2.4.9 |
-| Terraform | 2 y 7 | 1.16.5 |
-| Ansible (ansible-core) | 3 y 7 | 2.16.3 |
-| Docker Engine | 4, 5 y 6 | 28.5.1 |
-| Docker Compose | 4 y 5 | 2.40.2 |
-| kubectl | 6 | 1.37.2 (en clase) |
-| Cluster Kubernetes local | 6 | kind 0.33.0, con Kubernetes 1.37.0 (en clase) |
-| Proxmox VE | 2, 3 y 7 | 9.2, en una VM de VMware Workstation (en clase) |
-| Cluster Kubernetes en VMs | 7 | kubeadm 1.37.2 en Ubuntu 22.04 (plantilla del Proxmox), con containerd 2.4.2 y Flannel 0.28.10 (en clase) |
+| Herramienta | Partes | En clase (pcciberA-09, Linux MAX) | En casa (solo la parte 6) |
+| --- | --- | --- | --- |
+| git | Todas | 2.34.1 | 2.43.0 |
+| VirtualBox | 1 | 7.1.18 | — |
+| Vagrant | 1 | 2.4.9 | — |
+| Terraform | 2 y 7 | 1.15.5 | — |
+| Ansible (ansible-core) | 3 y 7 | 2.17.14 | — |
+| Docker Engine | 4, 5 y 6 | 29.5.2 | 28.5.1 (Docker Desktop) |
+| Docker Compose | 4 y 5 | 5.1.4 | — |
+| kubectl | 6 | 1.37.2 | 1.37.2 |
+| Cluster Kubernetes local | 6 | kind 0.33.0, con Kubernetes 1.37.0 | kind 0.33.0, con Kubernetes 1.37.0 |
+| Proxmox VE | 2, 3 y 7 | 9.2, en una VM de VMware Workstation | — |
+| Cluster Kubernetes en VMs | 7 | kubeadm 1.37.2 en Ubuntu 22.04 (plantilla del Proxmox), con containerd 2.4.2 y Flannel 0.28.10 | — |
 
 **Cuentas:** Docker Hub, para las imágenes de la parte 6 y para el `docker login` en clase, y un token de la API del Proxmox del aula para las partes 2 y 7. Ninguna credencial está en el repositorio: se configuran en la terminal de cada PC.
 
 ## Casa (Windows) y clase (Linux MAX)
 
-En casa todo se ha desarrollado en Windows 11 con WSL 2 (Ubuntu 24.04). El objetivo es que funcione igual en un PC del aula con Linux MAX tras un `git clone`, sin tocar ningún archivo. Lo que cambia es desde dónde se lanza cada herramienta:
+En casa se trabaja en Windows 11 con WSL 2 (Ubuntu 24.04). El objetivo es que funcione igual en un PC del aula con Linux MAX tras un `git clone`, sin tocar ningún archivo. Lo que cambia es desde dónde se lanza cada herramienta:
 
 | Pieza | En casa (Windows 11 + WSL) | En clase (Linux MAX) |
 | --- | --- | --- |
