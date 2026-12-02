@@ -33,17 +33,17 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | Lo que está levantado | RAM aproximada |
 | --- | --- |
 | Parte 1: tres VMs de Vagrant | 5 GB |
-| Partes 2 y 3: el Proxmox (VM de VMware) con sus VMs | Toda la RAM que se le asigne en VMware, porque la VM acaba ocupándola entera en el PC (24 GB en pcciberA-09) |
+| Partes 2 y 3: el Proxmox (VM de VMware) con sus VMs | Toda la RAM que se le asigne en VMware, porque la VM acaba ocupándola entera en el PC (20 GB en pcciberA-09, de los que Proxmox ve 19,5) |
 | Parte 4: tres contenedores | Menos de 0,5 GB |
 | Parte 5: siete contenedores (Elasticsearch y Kibana son los que más ocupan) | 3–4 GB |
 | Parte 6: Kubernetes con siete pods (como en la parte 5, Elasticsearch y Kibana son los que más ocupan) | 4–5 GB |
-| Parte 7: tres VMs más en el mismo Proxmox | 7 GB dentro del Proxmox: con las de la parte 2, usa 14 GB de sus 24 |
+| Parte 7: tres VMs más en el mismo Proxmox | 7 GB dentro del Proxmox: con las de la parte 2, usa entre 7 GB (recién encendido) y 14 GB de sus 19,5 |
 
 ## Requisitos
 
 **Equipo:** virtualización activada en la BIOS (Intel VT-x o AMD-V), 16 GB de RAM o más y espacio en disco para las VMs y las imágenes de Docker.
 
-**Software.** Son las versiones con las que se ha probado cada parte: en pcciberA-09, el PC del aula donde se revisa la práctica, y la parte 6 también en casa (Windows 11 con WSL 2 y Ubuntu 24.04). La versión actual de la parte 6, con los siete contenedores, de momento solo se ha probado en casa.
+**Software.** Son las versiones con las que se ha probado cada parte: en pcciberA-09, el PC del aula donde se revisa la práctica, y la parte 6 también en casa (Windows 11 con WSL 2 y Ubuntu 24.04).
 
 | Herramienta | Partes | En clase (pcciberA-09, Linux MAX) | En casa (solo la parte 6) |
 | --- | --- | --- | --- |

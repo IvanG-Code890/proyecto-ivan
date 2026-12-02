@@ -51,7 +51,7 @@ ansible-playbook -i hosts cluster.yml  (7-cluster/ansible)
 - **En el Proxmox:**
   - la plantilla 500 (Ubuntu 22.04 con cloud-init) en el almacenamiento `almacen1`;
   - libres los IDs 301 a 303 y las IP 172.16.90.171 a .173;
-  - unos 7 GB de RAM libres para las tres VMs. Con la VM de VMware en 8 CPUs y 24 GB, caben junto con las de la parte 2.
+  - unos 7 GB de RAM libres para las tres VMs. Con la VM de VMware en 8 CPUs y 20 GB (Proxmox ve 19,5), caben junto con las de la parte 2: comprobado el 02/12/2026, con las nueve VMs encendidas.
 - **El token de la API del Proxmox** en `terraform/terraform.tfvars`, como en la parte 2. No está en el repositorio:
 
   ```bash
@@ -128,7 +128,7 @@ for ip in 171 172 173; do ssh ivan@172.16.90.$ip 'hostname; id ivan; sudo -n tru
 
 Salió `uid=1001(ivan)`, `sudo: sí` y un disco de 20 GB con un 18-21 % usado.
 
-**En la web de Proxmox** (https://172.16.90.200:8006, nodo `pve`): las VMs 301, 302 y 303 en marcha, con las etiquetas `ivan`, `parte7` y `master` o `workers`. Con ellas y las seis VMs de 1 GB que ya había, el Proxmox usaba 14,2 GB de 23,4.
+**En la web de Proxmox** (https://172.16.90.200:8006, nodo `pve`): las VMs 301, 302 y 303 en marcha, con las etiquetas `ivan`, `parte7` y `master` o `workers`. Con ellas y las seis VMs de 1 GB que ya había, el Proxmox usaba 14,2 GB de 23,4 (27/11/2026, con la VM de VMware en 24 GB; desde entonces tiene 20).
 
 **Capturas** (el enunciado no las pide en esta parte): el navegador con la página y la salida de `kubectl get nodes`.
 

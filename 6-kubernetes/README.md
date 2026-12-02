@@ -74,7 +74,7 @@ Las imágenes de PHP, Apache y Fluentd salen de los Dockerfile de la parte 5 y e
   - Las siete imágenes de los pods son públicas, y no hace falta sesión para descargarlas. Cinco son de Docker Hub (`postgres`, `adminer` y las tres `leviatan888/…`), y en clase cuentan para el límite de descargas de la IP del aula. Elasticsearch y Kibana vienen de `docker.elastic.co`.
   - La imagen del nodo, `kindest/node`, la descarga Docker, así que usa tu `docker login` si lo has hecho.
   - Solo hace falta sesión, y con permiso de escritura, para volver a subir las imágenes.
-- **Recursos:** unos 4,5 GB de RAM con los siete pods (medido en casa: 4,6 GB al arrancar y 3,9 GB después), y unos 3 GB de disco: 1,3 GB la imagen del nodo y 1,7 GB las de los pods, de las que Elasticsearch y Kibana son 1,2 GB.
+- **Recursos:** unos 4,5 GB de RAM con los siete pods (medido en casa: 4,6 GB al arrancar y 3,9 GB después; en clase, 3,8 GB), y unos 3 GB de disco: 1,3 GB la imagen del nodo y 1,7 GB las de los pods, de las que Elasticsearch y Kibana son 1,2 GB.
 
 ## 3. Levantar
 
@@ -84,12 +84,12 @@ Los comandos se lanzan **dentro de la carpeta `6-kubernetes`**.
 cd 6-kubernetes
 kind create cluster --config kind-ivan.yaml        # deja kubectl apuntando al contexto "kind-ivan"
 kubectl get nodes                                  # ivan-control-plane, Ready (tarda unos segundos)
-kubectl apply -f ivan-k8s.yaml                     # crea los 22 objetos
+kubectl apply -f ivan-k8s.yaml                     # crea los 21 objetos
 kubectl -n ivan rollout status deploy/postgres deploy/adminer deploy/php deploy/apache deploy/elasticsearch deploy/kibana ds/fluentd --timeout=10m
 ```
 
 - Es igual en casa y en clase. kind guarda la configuración de kubectl en `~/.kube/config`, fuera del repositorio.
-- La primera vez, el nodo descarga las siete imágenes. En casa, todo estaba listo entre 5 y 12 minutos después del `kind create` (con el disco lento de casa, ver [Decisiones](#6-decisiones)). Lo último es Kibana, que en su primer arranque crea unos 30 índices internos en Elasticsearch.
+- La primera vez, el nodo descarga las siete imágenes. En clase (pcciberA-09, 02/12/2026), todo estaba listo a los 2 minutos y cuarto del `kind delete` + `kind create`, con la imagen del nodo ya descargada. En casa, entre 5 y 12 minutos después del `kind create` (con el disco lento de casa, ver [Decisiones](#6-decisiones)). Lo último es Kibana, que en su primer arranque crea unos 30 índices internos en Elasticsearch.
 - Mientras Elasticsearch arranca, el pod de Fluentd sale como `Init:0/1`: espera a que conteste. Ver [Decisiones](#6-decisiones).
 - `Productos.sql` solo se ejecuta la primera vez, con el volumen vacío. Las siguientes, el log de postgres dice `Skipping initialization`.
 
@@ -137,7 +137,7 @@ kubectl -n ivan port-forward svc/adminer 9091:8080     # terminal 2
   curl -s http://localhost:9092/ | grep -oE "<img src='[^']*'></td><td>[^<]*</td><td>[^<]*" | sed -E "s#<img src='([^']*)'></td><td>([^<]*)</td><td>#\1 | \2 | #"
   ```
 
-  Salida en casa (28/11/2026):
+  Salida en casa (28/11/2026) y en clase (02/12/2026):
 
   ```text
   foto1.png | Ordenador ASUS | Portátil ligero y muy recomendable
@@ -199,7 +199,7 @@ kubectl -n ivan exec deploy/elasticsearch -c elasticsearch -- curl -s "localhost
 - Se espera con `kubectl wait`, y no con `kubectl rollout status`: al borrar un pod, el Deployment no cambia, y `rollout status` puede dar la espera por terminada antes de que el pod nuevo esté listo (pasó al probarlo en casa: la tabla salió vacía).
 - Al arrancar, Elasticsearch tarda en volver a abrir sus índices (en casa, hasta 2 minutos). Hasta que el último comando dice `"status":"yellow"`, el índice de Apache puede salir en `red`, y Fluentd guarda los logs nuevos y los reenvía después (en su log, `failed to flush the buffer` y luego `retry succeeded`). Kibana puede tardar un minuto más en volver: mientras, responde «Kibana server is not ready yet».
 - Después, la tabla sigue en http://localhost:9092, y los logs de antes y el *data view* siguen en Kibana.
-- Probado en casa borrando a la vez los pods de PostgreSQL, Elasticsearch, Fluentd y Apache, y también solo los de PostgreSQL y Elasticsearch: todo volvió solo, sin perder ni duplicar ninguna línea.
+- Probado en casa borrando a la vez los pods de PostgreSQL, Elasticsearch, Fluentd y Apache, y también solo los de PostgreSQL y Elasticsearch: todo volvió solo, sin perder ni duplicar ninguna línea. En clase (02/12/2026), con peticiones lanzadas mientras Elasticsearch arrancaba: listos en 23 segundos, y Fluentd reenvió las líneas (`retry succeeded`) sin perder ni duplicar ninguna.
 
 **Capturas:** el profesor no las pide. Si hicieran falta: la terminal con `kubectl get all,pv,pvc,secret,configmap -n ivan`, el navegador en http://localhost:9092 con la tabla, y Kibana → Discover con el *data view* `apache-*`.
 
@@ -207,14 +207,14 @@ kubectl -n ivan exec deploy/elasticsearch -c elasticsearch -- curl -s "localhost
 
 ```bash
 # Ctrl+C en las terminales de los port-forward
-kubectl delete -f ivan-k8s.yaml        # borra los 22 objetos; los datos siguen en el nodo
+kubectl delete -f ivan-k8s.yaml        # borra los 21 objetos; los datos siguen en el nodo
 kind delete cluster --name ivan        # borra el cluster entero, y con él todos los datos
 ```
 
 - Después de `kubectl delete -f`, un nuevo `kubectl apply -f ivan-k8s.yaml` vuelve a encontrar los datos: los PV apuntan a las mismas carpetas del nodo, `/data/postgres-ivan` y `/data/elasticsearch-ivan`.
 - **Después de reiniciar el PC:**
   - El nodo de kind es un contenedor de Docker (`ivan-control-plane`), con la política de reinicio `on-failure`, y kind no garantiza que vuelva solo. Si `docker ps` no lo muestra, se arranca con `docker start ivan-control-plane`.
-  - Probado en clase (04/11) con `docker stop` y `docker start` del nodo, y también tras un reinicio real del PC (06/11), con los cuatro primeros pods: la API volvió en segundos, los pods se reiniciaron solos y los datos seguían.
+  - Probado en clase (04/11) con `docker stop` y `docker start` del nodo, y también tras un reinicio real del PC (06/11), con los cuatro primeros pods: la API volvió en segundos, los pods se reiniciaron solos y los datos seguían. Con los siete pods (clase, 02/12/2026), después de `docker start`: el nodo `Ready` a los 7 segundos, los siete pods listos a los 49 y la app con HTTP 200 a los 51.
   - Durante el primer medio minuto, la app puede dar **HTTP 500**, con `AH00898: DNS lookup failure for: php` en `kubectl -n ivan logs deploy/apache`. Es el DNS del cluster (CoreDNS), que todavía está arrancando: basta con esperar a que `kubectl -n kube-system get pods` lo muestre todo `1/1`.
   - Los `port-forward` se cortan al parar el nodo: hay que volver a lanzarlos.
   - Si el cluster no vuelve a estar `Ready`, se borra con `kind delete cluster --name ivan` y se crea de nuevo. Los datos se pierden.
@@ -245,7 +245,8 @@ kind delete cluster --name ivan        # borra el cluster entero, y con él todo
   - Cada línea viene en el formato del runtime del nodo (CRI): `hora stdout|stderr F línea`. Un `<parse>` con una expresión regular la separa en `@timestamp`, `stream` y `log`.
   - `read_from_head` lee cada archivo nuevo desde el principio (no se pierden los mensajes de arranque de Apache), y el `pos_file` en una carpeta del nodo (`/var/lib/fluentd-ivan`) recuerda hasta dónde ha leído: si el pod de Fluentd se reinicia, no repite líneas.
   - **Espera a Elasticsearch con un initContainer**, como el `depends_on` con `service_healthy` de la parte 5. Sin él, al probarlo en casa, el plugin no encontraba Elasticsearch al arrancar y Fluentd se caía y volvía a arrancar cada segundo durante casi tres minutos, con miles de líneas de error. El initContainer usa la misma imagen (Ruby ya viene en ella, así no se descarga otra) y pregunta cada 3 segundos por `/_cluster/health`.
-  - **Cada línea tiene un identificador propio:** el filtro `elasticsearch_genid` calcula un hash con su contenido y su hora, y el plugin lo usa como `_id` del documento. Al probarlo en casa, Elasticsearch tardaba más de los 5 segundos que espera el plugin por defecto, el plugin reenviaba el bloque, y cada línea quedaba **dos veces**. Con el hash, un reenvío sobrescribe el documento en vez de duplicarlo; además, `request_timeout` pasa a 30 segundos.
+  - **Cada línea tiene un identificador propio:** el filtro `elasticsearch_genid` le pone uno único (aleatorio) al entrar en Fluentd, antes de guardarla en el buffer, y el plugin lo usa como `_id` del documento. Al probarlo en casa, Elasticsearch tardaba más de los 5 segundos que espera el plugin por defecto, el plugin reenviaba el bloque, y cada línea quedaba **dos veces**. Un reenvío lleva los mismos identificadores, así que sobrescribe el documento en vez de duplicarlo; además, `request_timeout` pasa a 30 segundos.
+  - **El identificador no se calcula con el contenido de la línea.** Se probó así primero (`use_record_as_seed`), pero el plugin solo usa la hora en segundos: dos líneas idénticas del mismo segundo, como dos `GET /` seguidos desde la misma IP, daban el mismo `_id`, y Elasticsearch guardaba solo una (en clase, el 02/12/2026, se perdieron 5 de 12 líneas). Con el identificador aleatorio, 5 `GET /` lanzados a la vez son 5 documentos.
 - **Elasticsearch, como en la parte 5:** un solo nodo, sin seguridad (`xpack.security.enabled: false`), `node.store.allow_mmap: false` (así el nodo no necesita `vm.max_map_count=262144`) y 1 GB de memoria para Java.
   - Se ejecuta con el usuario 1000, y la carpeta del nodo la crea root: un initContainer, como root, se la da con `chown` antes de arrancar.
   - Un Deployment con `Recreate` y no un StatefulSet: con una sola réplica y un PV explícito, es lo mismo que PostgreSQL y más sencillo.

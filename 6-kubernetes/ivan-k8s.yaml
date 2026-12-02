@@ -287,13 +287,12 @@ data:
       </parse>
     </source>
 
-    # Un identificador para cada línea, calculado con su contenido y su hora (_hash)
+    # Un identificador único para cada línea (_hash), puesto al entrar en Fluentd, antes del buffer: si el
+    # bloque se reenvía, lleva los mismos identificadores. Aleatorio, y no calculado con el contenido: el
+    # plugin solo usa la hora en segundos, y dos líneas iguales del mismo segundo acabarían en un solo documento
     <filter apache.**>
       @type elasticsearch_genid
       hash_id_key _hash
-      use_record_as_seed true
-      use_entire_record true
-      include_time_in_seed true
     </filter>
 
     <match apache.**>
