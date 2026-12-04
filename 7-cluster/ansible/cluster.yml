@@ -15,11 +15,21 @@
       ansible.builtin.wait_for_connection:
         timeout: 600
 
+    # En el primer arranque, cloud-init («Upgrade packages» de Proxmox) y unattended-upgrades de Ubuntu
+    # actualizan los paquetes a la vez, y solo uno puede usar apt. Si gana unattended-upgrades, cloud-init
+    # termina con «status: error» (Could not get APT lock), pero el usuario, la red y la clave ya están puestos
     - name: Esperar a que termine cloud-init (en el primer arranque actualiza los paquetes y ocupa apt)
       ansible.builtin.command: cloud-init status --wait
       register: cloudinit
       changed_when: false
-      failed_when: cloudinit.rc not in [0, 2] # 2 = terminó, pero con avisos
+      failed_when: cloudinit.rc not in [0, 1, 2] # 1 = error (por ejemplo, apt ocupado); 2 = terminó con avisos
+
+    - name: Esperar a que terminen las actualizaciones automáticas de Ubuntu (apt-daily y apt-daily-upgrade)
+      ansible.builtin.shell: >-
+        while systemctl show -p ActiveState --value apt-daily.service apt-daily-upgrade.service
+        | grep -q activating; do sleep 5; done
+      changed_when: false
+      timeout: 1800
 
     - name: Quitar la swap (el kubelet no arranca si la hay)
       ansible.builtin.command: swapoff -a
