@@ -72,10 +72,12 @@ Todos los comandos se lanzan **dentro de la carpeta `5-efk-php`**, que es donde 
 ```bash
 cd 5-efk-php
 docker login                     # en clase, una vez por PC: pide el usuario y el token de Docker Hub
-mkdir -p ~/datos-postgressql     # con dos "s", como en el enunciado
-docker compose up -d --build     # construye apache, php y fluentd, y arranca los siete
+docker compose up -d             # construye apache, php y fluentd si no existen, y arranca los siete
 docker compose ps                # siete "Up"; postgres, elasticsearch y fluentd, además, "(healthy)"
 ```
+
+- `~/datos-postgressql` (con dos «s», como en el enunciado) la crea Docker si no existe. Comprobado en casa el 04/12/2026, borrándolo todo: un solo `docker compose up -d` construyó las tres imágenes, creó la carpeta, ejecutó `Productos.sql` y dejó los siete en marcha en 3 minutos.
+- Si se cambia la app o un Dockerfile, `docker compose up -d --build` vuelve a construir las imágenes.
 
 - Compose arranca los servicios en orden: postgres antes que php; Elasticsearch antes que Fluentd y Kibana; Fluentd antes que Apache. Espera a que cada uno esté sano (`healthy`) antes de arrancar el siguiente. En clase, con las imágenes ya descargadas, `up -d` tarda menos de un minuto.
 - Kibana tarda un minuto más en abrir su web. Hasta entonces, http://localhost:5601 responde «Kibana server is not ready yet».

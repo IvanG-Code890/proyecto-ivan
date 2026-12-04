@@ -7,3 +7,12 @@ nodes:
     # La imagen por defecto de kind v0.33.0 (Kubernetes 1.37.0), fijada con su sha256
     # como recomiendan sus notas de la versión: así cualquier PC crea el mismo cluster
     image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    # Los NodePort de adminer, apache y kibana, abiertos en el PC con los mismos puertos que la parte 5:
+    # se entra con http://localhost:9092, sin kubectl port-forward. Solo se aplica al crear el cluster
+    extraPortMappings:
+      - containerPort: 30091 # adminer
+        hostPort: 9091
+      - containerPort: 30092 # apache (la app PHP)
+        hostPort: 9092
+      - containerPort: 30601 # kibana
+        hostPort: 5601

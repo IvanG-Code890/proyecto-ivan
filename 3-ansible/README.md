@@ -37,13 +37,16 @@ La última tarea comprueba además que nginx sirve `/app/ejemplo.html` y que la 
 
 Todos los comandos se lanzan **dentro de la carpeta `3-ansible`**, que es donde están `hosts`, `playbook.yml` y `ejemplo.html`.
 
+Un comando:
+
 ```bash
 cd 3-ansible
-ansible -i hosts web -m ping                   # las dos VMs tienen que contestar "pong"
-ansible-playbook -i hosts playbook.yml         # aplica las tareas
-ansible-playbook -i hosts playbook.yml         # segunda vez: changed=0 en las dos, es idempotente
+ansible-playbook -i hosts playbook.yml         # aplica las tareas en WEB2ivan y WEB3ivan
 ```
 
+- Se puede lanzar justo después de crear las VMs en la parte 2: antes de las tareas, el playbook espera a que cloud-init termine y a que Ubuntu acabe sus actualizaciones automáticas del primer arranque, que ocupan apt (`pre_tasks`, desde el 04/12/2026).
+- Para ver antes que Ansible llega a las dos VMs: `ansible -i hosts web -m ping` (las dos contestan `"ping": "pong"`).
+- Lanzado otra vez, sale `changed=0` en las dos: es idempotente.
 - Si en el PC está instalado `cowsay`, Ansible dibuja una vaca en cada tarea. Para una salida limpia: `ANSIBLE_NOCOWS=1 ansible-playbook -i hosts playbook.yml`.
 - Si apache2 se ha comprobado ya en la parte 2, no hace falta preparar nada: WEB3ivan lo trae instalado y la tarea de desinstalarlo sale `changed`.
 

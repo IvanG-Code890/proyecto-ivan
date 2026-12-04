@@ -1,11 +1,11 @@
 # Parte 7 — Aplicación en un cluster Kubernetes de tres VMs de Proxmox (2 puntos)
 
-**Estado:** hecha y comprobada en clase (pcciberA-09, 27/11/2026).
+**Estado:** hecha y comprobada en clase (pcciberA-09, 27/11/2026). Desde el 04/12/2026 se levanta con un solo comando (`terraform apply` lanza Ansible).
 
-El despliegue está automatizado en dos comandos:
+El despliegue está automatizado en **un solo comando, `terraform apply`**:
 
 1. **Terraform** ([`terraform/`](terraform/)) crea en el Proxmox tres máquinas virtuales Ubuntu 22.04 con el usuario `ivan`, y escribe el inventario de Ansible.
-2. **Ansible** ([`ansible/cluster.yml`](ansible/cluster.yml)) instala Kubernetes con **kubeadm** en las tres, crea el cluster (un master y dos workers) y despliega la aplicación: un **nginx** con un `index.html` que muestra «Ivan Gastineau Laine».
+2. En cuanto las VMs existen, el mismo `terraform apply` lanza **Ansible** ([`ansible/cluster.yml`](ansible/cluster.yml)), que instala Kubernetes con **kubeadm** en las tres, crea el cluster (un master y dos workers) y despliega la aplicación: un **nginx** con un `index.html` que muestra «Ivan Gastineau Laine».
 
 | VM (Proxmox) | ID | IP | RAM | CPUs | Disco | Papel |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -16,14 +16,16 @@ El despliegue está automatizado en dos comandos:
 ```text
 terraform apply  (7-cluster/terraform)
    ├── 3 VMs clonadas de la plantilla 500, con cloud-init: IP fija, hostname y usuario ivan con la clave SSH
-   └── ../ansible/hosts  (inventario: grupos master y workers)
-                │
-ansible-playbook -i hosts cluster.yml  (7-cluster/ansible)
-   1. los tres nodos:  sin swap, módulos y sysctl, containerd, kubelet/kubeadm/kubectl (versiones fijadas)
-   2. master:          kubeadm init ── kubectl para ivan ── Flannel (red de pods)
-   3. workers:         piden al master la orden de unión ── kubeadm join
-   4. master:          kubectl apply -f app-ivan.yaml  (namespace, ConfigMap, Deployment y Service)
-   5. desde el PC:     la página por http://IP-de-cada-nodo:30080
+   ├── ../ansible/hosts  (inventario: grupos master y workers)
+   └── lanza Ansible (terraform_data con local-exec):
+       ansible-playbook -i hosts cluster.yml  (7-cluster/ansible)
+         1. los tres nodos:  espera al primer arranque de Ubuntu; sin swap, módulos y sysctl, containerd,
+                             kubelet/kubeadm/kubectl (versiones fijadas)
+         2. master:          kubeadm init ── kubectl para ivan ── Flannel (red de pods)
+         3. workers:         piden al master la orden de unión ── kubeadm join
+         4. master:          kubectl apply -f app-ivan.yaml  (namespace, ConfigMap, Deployment y Service)
+         5. desde el PC:     la página por http://IP-de-cada-nodo:30080
+         6. master:          resumen: kubectl get nodes y los pods de la aplicación
 ```
 
 ## Índice
@@ -67,17 +69,15 @@ ansible-playbook -i hosts cluster.yml  (7-cluster/ansible)
 
 ```bash
 cd 7-cluster/terraform
-terraform init                 # descarga los providers bpg/proxmox 0.116.0 y hashicorp/local 2.9.1
-terraform apply                # crea las 3 VMs y escribe ../ansible/hosts (responder "yes")
-
-cd ../ansible
-ansible-playbook -i hosts cluster.yml     # instala Kubernetes, crea el cluster y despliega la aplicación
-ansible-playbook -i hosts cluster.yml     # segunda vez: changed=0 en los tres nodos, es repetible
+terraform init                 # solo la primera vez: descarga los providers bpg/proxmox 0.116.0 y hashicorp/local 2.9.1
+terraform apply                # responder "yes": crea las 3 VMs, escribe ../ansible/hosts y lanza el playbook
 ```
 
-- `terraform apply` tarda menos de un minuto: clona las tres VMs a la vez y las arranca. No espera a que terminen de arrancar; de eso se encarga Ansible.
-- El playbook espera a que las VMs acepten SSH y a que cloud-init termine la actualización de paquetes del primer arranque. Después instala todo.
-- Si en el PC está instalado `cowsay`, Ansible dibuja una vaca en cada tarea. Para una salida limpia: `ANSIBLE_NOCOWS=1 ansible-playbook -i hosts cluster.yml`.
+- Unos 8-10 minutos en total. Clonar y arrancar las tres VMs lleva menos de un minuto; el resto es el playbook, cuya salida sale dentro de la de Terraform, con cada línea precedida de `terraform_data.cluster (local-exec):`.
+- El playbook espera a que las VMs acepten SSH, a que cloud-init termine y a que Ubuntu acabe sus actualizaciones automáticas del primer arranque. Después instala todo.
+- Termina con un resumen del cluster (los nodos y los pods de la aplicación) y Terraform enseña las direcciones de la aplicación (`aplicacion`).
+- **Si el playbook falla,** `terraform apply` termina en error y deja el paso marcado para repetirlo: otro `terraform apply` vuelve a lanzar solo el playbook, sin tocar las VMs.
+- **A mano también se puede,** por ejemplo para enseñar que es repetible: `cd ../ansible && ANSIBLE_NOCOWS=1 ansible-playbook -i hosts cluster.yml` (la segunda vez, `changed=0` en los tres nodos). `ANSIBLE_NOCOWS=1` quita las vacas que dibuja Ansible si en el PC está `cowsay`; cuando lo lanza Terraform, ya va puesto.
 
 ## 4. Comprobar
 
@@ -132,6 +132,8 @@ Salió `uid=1001(ivan)`, `sudo: sí` y un disco de 20 GB con un 18-21 % usado.
 
 **Capturas** (el enunciado no las pide en esta parte): el navegador con la página y la salida de `kubectl get nodes`.
 
+**Otro, visto el 04/12/2026 al crearlo todo desde cero:** en el master, las actualizaciones automáticas de Ubuntu (`unattended-upgrades`) cogieron apt en el primer arranque, a la vez que cloud-init, y cloud-init terminó con `status: error` (`Could not get APT lock`). El usuario, la red y la clave ya estaban puestos, así que el playbook acepta ese error de cloud-init y espera a que terminen `apt-daily` y `apt-daily-upgrade` antes de instalar nada.
+
 **Un detalle visto al probarlo:** en la primera ejecución, la comprobación de la página falló porque se lanzó en el mismo instante en que los pods quedaron listos. Mientras un Service no tiene pods listos, kube-proxy rechaza las conexiones a su NodePort («Conexión rehusada»), y tarda unos segundos en cambiar esa regla. Unos segundos después, los tres nodos respondían. Por eso la tarea reintenta hasta 10 veces, cada 3 segundos. El reintento se comprobó aparte, con la misma tarea contra un puerto que empezaba a escuchar a los 7 segundos: tres intentos rechazados (`FAILED - RETRYING`) y el cuarto bien.
 
 ## 5. Parar y limpiar
@@ -145,11 +147,12 @@ cd 7-cluster/terraform
 terraform destroy              # responder "yes"; también borra ../ansible/hosts
 ```
 
-Para volver a tenerlo, `terraform apply` y el playbook otra vez.
+Para volver a tenerlo, `terraform apply` otra vez: crea las VMs y lanza el playbook.
 
 ## 6. Decisiones
 
-- **Dos comandos, uno por herramienta:** Terraform crea las VMs y Ansible las configura, como pide el enunciado. Terraform deja escrito el inventario (`local_file` con la plantilla `inventario.tftpl`), así las IP y el usuario solo se escriben en un sitio (`local.nodos` en `main.tf`). El inventario no se sube al repositorio (`.gitignore`): lo genera cada `terraform apply`.
+- **Un solo comando, cada herramienta con su papel:** Terraform crea las VMs y Ansible las configura, como pide el enunciado, pero se lanza solo `terraform apply`: el recurso `terraform_data.cluster` lanza el playbook con un `local-exec` (el hermano del `remote-exec`, que en vez de entrar en la VM ejecuta la orden en el PC). Lo hace después de escribir el inventario (`depends_on`), y otra vez si un apply vuelve a crear alguna VM (`replace_triggered_by`). Si el playbook falla, el siguiente apply lo repite. Comprobado aparte en casa (04/12/2026) con una copia del mecanismo: lanza Ansible, no lo repite si no hay cambios, lo repite al recrear una VM y tras un fallo.
+- **El inventario lo escribe Terraform** (`local_file` con la plantilla `inventario.tftpl`), así las IP y el usuario solo se escriben en un sitio (`local.nodos` en `main.tf`). No se sube al repositorio (`.gitignore`): lo genera cada `terraform apply`.
 - **El mismo provider y la misma forma que la parte 2:** `bpg/proxmox` 0.116.0, clon completo de la plantilla 500, cloud-init de Proxmox para la red y el usuario, y el token fuera del repositorio.
 - **El usuario `ivan`, el de cloud-init:** entra con la clave SSH, sin contraseña, y tiene sudo, que es lo que necesita Ansible para instalar. En el master tiene `kubectl` con la configuración de administrador del cluster (`~/.kube/config`, permisos 600); los bloques 2 a 4 del playbook lanzan `kubectl` como `ivan`.
 - **El hostname es el nombre de la VM:** Proxmox se lo pasa a cloud-init, y Kubernetes lo usa como nombre del nodo. Por eso los nombres van en minúsculas.

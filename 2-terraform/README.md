@@ -68,16 +68,16 @@ Solo en clase (el Proxmox está en el PC del aula). Todos los comandos de Terraf
    nano terraform.tfvars        # poner el token real
    ```
 
-4. **Crear las VMs:**
+4. **Crear las VMs, con un comando:**
 
    ```bash
-   terraform init               # descarga el provider (la versión del .terraform.lock.hcl)
-   terraform validate           # "Success! The configuration is valid."
-   terraform plan -out=tfplan   # "Plan: 3 to add, 0 to change, 0 to destroy."
-   terraform apply tfplan       # unos 2-3 minutos
+   terraform init               # solo la primera vez en cada carpeta: descarga el provider (la versión del .terraform.lock.hcl)
+   terraform apply              # enseña el plan ("Plan: 3 to add, 0 to change, 0 to destroy.") y, con "yes", crea las tres VMs
    ```
 
-   Al terminar sale `Apply complete! Resources: 3 added` y la tabla `maquinas`, con el ID, el hostname y la IP de cada una (se puede volver a ver con `terraform output`).
+   - Unos 3-4 minutos. Al terminar sale `Apply complete! Resources: 3 added` y la tabla `maquinas`, con el ID, el hostname y la IP de cada una (se puede volver a ver con `terraform output`).
+   - `terraform plan` enseña lo mismo sin crear nada; con las VMs ya creadas, dice `No changes`.
+   - Antes de instalar, el `remote-exec` espera a que cloud-init termine y a que Ubuntu acabe sus actualizaciones automáticas del primer arranque (`apt-daily` y `apt-daily-upgrade`), que ocupan apt. Sin eso, `apt-get` podía fallar con `Could not get lock` (le pasó a la parte 7 el 04/12/2026).
 
 Las VMs tienen `onboot=1`: si se apaga y se enciende el Proxmox, arrancan solas y no hay que repetir el `apply`.
 

@@ -61,7 +61,9 @@ cd 1-vagrant
 powershell.exe -Command "vagrant up"
 ```
 
-Si el provisionamiento de una máquina falla a medias (por ejemplo, por un corte de red), se repite solo el de esa máquina con `vagrant provision WEB1ivan`.
+- Antes de instalar nada, cada VM espera a que Ubuntu termine las actualizaciones automáticas de su primer arranque (`apt-daily` y `apt-daily-upgrade`), que ocupan apt. Lo hace el bloque `esperar-apt` del `Vagrantfile` (desde el 04/12/2026), que Vagrant lanza antes que el de cada máquina. Sin él, el `apt-get` de una VM podía fallar con `Could not get lock`.
+- Si el provisionamiento de una máquina falla a medias (por ejemplo, por un corte de red), se repite solo el de esa máquina con `vagrant provision WEB1ivan`.
+- **En casa, con WSL 2 activo,** VirtualBox no puede usar la virtualización del procesador (la tiene Hyper-V) y funciona por encima de Hyper-V. El 04/12/2026, con VirtualBox 7.2.14, la primera VM se quedó colgada a los 4 segundos de arrancar, y `vagrant up` terminó por `boot_timeout`. Esta parte se prueba en clase, donde VirtualBox va directo sobre el procesador.
 
 ## 4. Comprobar
 

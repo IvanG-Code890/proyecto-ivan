@@ -6,6 +6,26 @@
   vars:
     usuario: ivan
 
+  # Preparación, antes de los requisitos: si la parte 2 acaba de crear las VMs, Ubuntu puede seguir con
+  # su primer arranque (cloud-init y las actualizaciones automáticas), que ocupa apt
+  pre_tasks:
+    - name: Esperar a que termine cloud-init
+      ansible.builtin.command: cloud-init status --wait
+      register: cloudinit
+      changed_when: false
+      failed_when: cloudinit.rc not in [0, 1, 2] # 1 = terminó con error (por ejemplo, apt ocupado); 2 = con avisos
+
+    - name: Parar las actualizaciones automáticas de Ubuntu mientras se instala (vuelven al reiniciar)
+      ansible.builtin.command: systemctl stop apt-daily.timer apt-daily-upgrade.timer
+      changed_when: false
+
+    - name: Esperar a las actualizaciones automáticas que ya habían empezado
+      ansible.builtin.shell: >-
+        while systemctl show -p ActiveState --value apt-daily.service apt-daily-upgrade.service
+        | grep -q activating; do sleep 5; done
+      changed_when: false
+      timeout: 1800
+
   tasks:
     - name: Crear el usuario {{ usuario }}
       ansible.builtin.user:

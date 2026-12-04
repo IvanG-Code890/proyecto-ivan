@@ -39,6 +39,22 @@ Este repositorio es la entrega completa. Cada parte tiene su carpeta y su `READM
 | Parte 6: Kubernetes con siete pods (como en la parte 5, Elasticsearch y Kibana son los que más ocupan) | 4–5 GB |
 | Parte 7: tres VMs más en el mismo Proxmox | 7 GB dentro del Proxmox: con las de la parte 2, usa entre 7 GB (recién encendido) y 14 GB de sus 19,5 |
 
+### Un comando para levantar cada parte
+
+Todo está automatizado: cada parte se crea desde cero con un solo comando, lanzado en su carpeta, sin pasos a mano. Lo que esos comandos no hacen solos (esperar a que Ubuntu termine su primer arranque, abrir puertos) está dentro de los archivos de cada parte.
+
+| Parte | Levantar | Borrar | Tiempo desde cero |
+| --- | --- | --- | --- |
+| 1 | `vagrant up` | `vagrant destroy -f` | 5-8 min |
+| 2 | `terraform apply` | `terraform destroy` | 3-4 min |
+| 3 | `ansible-playbook -i hosts playbook.yml` | — (sus VMs son las de la parte 2) | 1-2 min |
+| 4 | `docker compose up -d` | `docker compose down --rmi local` | 1-2 min |
+| 5 | `docker compose up -d` | `docker compose down -v --rmi local` y `sudo rm -rf ~/datos-postgressql` | 3 min |
+| 6 | `./levantar.sh` (kind y kubectl) | `kind delete cluster --name ivan` | 2-3 min en clase |
+| 7 | `terraform apply` (Terraform crea las VMs y lanza Ansible) | `terraform destroy` | 8-10 min |
+
+En las partes 2 y 7, la primera vez en cada carpeta hace falta además `terraform init` y el token del Proxmox en `terraform.tfvars` (ver su README).
+
 ## Requisitos
 
 **Equipo:** virtualización activada en la BIOS (Intel VT-x o AMD-V), 16 GB de RAM o más y espacio en disco para las VMs y las imágenes de Docker.
@@ -67,9 +83,9 @@ En casa se trabaja en Windows 11 con WSL 2 (Ubuntu 24.04). El objetivo es que fu
 
 | Pieza | En casa (Windows 11 + WSL) | En clase (Linux MAX) |
 | --- | --- | --- |
-| Vagrant y VirtualBox | Instalados en Windows. Desde WSL se lanzan con `powershell.exe -Command "vagrant up"` dentro de la carpeta de la parte. VirtualBox comparte el hipervisor de Windows con WSL 2 y va más lento. | `vagrant up` desde la terminal, dentro de la carpeta de la parte. VirtualBox nativo. |
+| Vagrant y VirtualBox | Instalados en Windows. Desde WSL se lanzan con `powershell.exe -Command "vagrant up"` dentro de la carpeta de la parte. VirtualBox comparte el hipervisor de Windows con WSL 2 y va más lento; el 04/12/2026, con VirtualBox 7.2, la VM se quedó colgada al arrancar, así que la parte 1 se prueba en clase. | `vagrant up` desde la terminal, dentro de la carpeta de la parte. VirtualBox nativo. |
 | Docker y Compose | Docker Desktop con integración en WSL: `docker compose`, sin `sudo`. | Docker Engine: puede necesitar `sudo`, y Compose puede ser `docker-compose`, con guion. Los README dan las dos formas. |
-| Kubernetes (parte 6) | kind, que funciona con Docker Desktop, desde Ubuntu (WSL). | kind, con kubectl y kind instalados en `~/.local/bin`, sin `sudo`. En los dos sitios, las imágenes se descargan de Docker Hub y se entra con `kubectl port-forward`. |
+| Kubernetes (parte 6) | kind, que funciona con Docker Desktop, desde Ubuntu (WSL). | kind, con kubectl y kind instalados en `~/.local/bin`, sin `sudo`. En los dos sitios, las imágenes se descargan de Docker Hub y se entra por los puertos que kind abre en el PC (9091, 9092 y 5601). |
 | Proxmox (partes 2, 3 y 7) | No hay Proxmox: estas tres partes solo se prueban en clase. | La VM de VMware de pcciberA-09, con Proxmox VE 9.2 (API en https://172.16.90.200:8006). Terraform y Ansible llegan a sus VMs por la red 172.16.90.0/24. |
 | Ansible (partes 3 y 7) | ansible-core 2.16, el de Ubuntu 24.04. | ansible-core 2.17 en pcciberA-09. Las VMs del Proxmox son Ubuntu 22.04, con Python 3.10. |
 | Datos de PostgreSQL (parte 5) | `$HOME/datos-postgressql` del usuario de WSL. | `$HOME/datos-postgressql` del usuario del aula. Si Compose se lanza con `sudo`, la carpeta puede acabar en la home de root. |

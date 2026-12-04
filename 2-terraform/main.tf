@@ -102,6 +102,10 @@ resource "proxmox_virtual_environment_vm" "vm" {
         "set -eu",
         # Espera al primer arranque de cloud-init (Proxmox actualiza ahí los paquetes)
         "cloud-init status --wait > /dev/null || true",
+        # Y a las actualizaciones automáticas de Ubuntu (apt-daily y apt-daily-upgrade), que ocupan apt:
+        # que no empiecen ahora (vuelven al reiniciar) y esperar a las que ya habían empezado
+        "sudo systemctl stop apt-daily.timer apt-daily-upgrade.timer",
+        "while systemctl show -p ActiveState --value apt-daily.service apt-daily-upgrade.service | grep -q activating; do sleep 5; done",
         # Proxmox pone como hostname el nombre de la VM: se cambia y se protege de cloud-init
         "sudo hostnamectl set-hostname ${each.value.hostname}",
         "echo 'preserve_hostname: true' | sudo tee /etc/cloud/cloud.cfg.d/99-hostname-ivan.cfg > /dev/null",

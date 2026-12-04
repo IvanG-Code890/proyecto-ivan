@@ -12,7 +12,7 @@ output "nodos" {
   }
 }
 
-output "siguiente_paso" {
-  description = "Lo que se lanza después de terraform apply"
-  value       = "cd ../ansible && ansible-playbook -i hosts cluster.yml"
+output "aplicacion" {
+  description = "La página con el nombre del autor: el NodePort 30080 está abierto en los tres nodos"
+  value       = [for n in local.nodos : "http://${n.ip}:30080"]
 }

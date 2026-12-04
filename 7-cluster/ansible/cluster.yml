@@ -1,6 +1,6 @@
 ---
 # Parte 7 - Ivan: instala Kubernetes con kubeadm en las tres VMs que crea Terraform, crea el cluster
-# y despliega la aplicación web. Se lanza desde 7-cluster/ansible:  ansible-playbook -i hosts cluster.yml
+# y despliega la aplicación web. Lo lanza terraform apply; a mano, desde 7-cluster/ansible: ansible-playbook -i hosts cluster.yml
 # Se puede repetir: la segunda vez no cambia nada.
 
 # 1) Lo común a los tres nodos: containerd, kubelet, kubeadm y kubectl
@@ -269,3 +269,17 @@
     - name: Mostrar el resultado
       ansible.builtin.debug:
         msg: "http://{{ ansible_host }}:{{ puerto_app }}/ responde HTTP {{ pagina.status }} con «Ivan Gastineau Laine»"
+
+# 6) Resumen: cómo ha quedado el cluster, en la propia salida (sin entrar en las VMs)
+- name: Resumen del cluster
+  hosts: master
+  gather_facts: false
+  tasks:
+    - name: Nodos, y la aplicación del namespace ivan (kubectl como {{ ansible_user }})
+      ansible.builtin.shell: kubectl get nodes -o wide && echo && kubectl -n ivan get deploy,pods,svc -o wide
+      register: resumen
+      changed_when: false
+
+    - name: Mostrar el resumen
+      ansible.builtin.debug:
+        var: resumen.stdout_lines

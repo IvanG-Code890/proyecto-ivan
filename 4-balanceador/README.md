@@ -52,13 +52,13 @@ Todos los comandos se lanzan **dentro de la carpeta `4-balanceador`**, que es do
 ```bash
 cd 4-balanceador
 docker login                     # en clase, una vez por PC: pide el usuario y el token de Docker Hub
-docker compose up -d --build     # construye las tres imágenes y arranca los contenedores
+docker compose up -d             # construye las tres imágenes si no existen y arranca los contenedores
 docker compose ps                # tres contenedores "Up"; solo balanceador publica 0.0.0.0:8000->80
 ```
 
 - Es igual en casa (WSL con Docker Desktop) y en clase. En pcciberA-09 Docker funciona sin `sudo` (el usuario está en el grupo `docker`). En un PC donde haga falta: `sudo docker compose up -d --build`.
 - Si el PC solo tiene `docker-compose`, con guion, sirve si es la v2 (`docker-compose version` dice 2.17 o más): `docker-compose up -d --build`. La v1 (1.x) no entiende el `restart:` de `depends_on`.
-- La primera vez descarga `httpd:2.4.69-alpine` y `nginx:1.30.6-alpine`; las siguientes, todo sale de la caché y tarda segundos.
+- La primera vez descarga `httpd:2.4.69-alpine` y `nginx:1.30.6-alpine`; las siguientes, todo sale de la caché y tarda segundos. Comprobado en casa el 04/12/2026 desde cero (borradas las imágenes con `docker compose down --rmi local`): un `docker compose up -d` las construyó y arrancó los tres en 91 segundos.
 - Nada más arrancar, espera un segundo antes de probar: nginx tarda un instante en escuchar y las primeras peticiones pueden salir vacías.
 - Si cambias una página, vuelve a lanzar `docker compose up -d --build` **sin nombrar ningún servicio**: así Compose recrea el contenedor que ha cambiado y reinicia también el balanceador (ver [Decisiones](#6-decisiones)).
 

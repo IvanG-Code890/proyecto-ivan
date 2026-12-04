@@ -1,6 +1,6 @@
 # Proyecto parte 7 - Ivan: las tres VMs del cluster Kubernetes en Proxmox, con el usuario ivan
-# Terraform crea las máquinas y escribe el inventario de Ansible (../ansible/hosts).
-# Kubernetes lo instala después Ansible (../ansible/cluster.yml).
+# Terraform crea las máquinas, escribe el inventario de Ansible (../ansible/hosts) y lanza Ansible
+# (../ansible/cluster.yml), que instala Kubernetes: todo con un solo terraform apply.
 terraform {
   required_version = ">= 1.5.0"
   required_providers {
@@ -102,4 +102,24 @@ resource "local_file" "inventario" {
     usuario = local.usuario
     clave   = var.ssh_private_key
   })
+}
+
+# Kubernetes lo instala Ansible: el mismo terraform apply lanza el playbook en cuanto existen las VMs y
+# el inventario. Si un apply vuelve a crear alguna VM, el playbook se lanza otra vez (se puede repetir:
+# lo que ya está hecho no cambia). A mano también se puede: cd ../ansible && ansible-playbook -i hosts cluster.yml
+resource "terraform_data" "cluster" {
+  depends_on = [local_file.inventario]
+
+  provisioner "local-exec" {
+    working_dir = "${path.module}/../ansible"
+    command     = "ansible-playbook -i hosts cluster.yml"
+    environment = {
+      ANSIBLE_NOCOWS      = "1" # en el PC de clase está cowsay: sin esto, Ansible dibuja una vaca en cada tarea
+      ANSIBLE_FORCE_COLOR = "1" # los colores de Ansible (ok, changed, failed) también dentro de Terraform
+    }
+  }
+
+  lifecycle {
+    replace_triggered_by = [proxmox_virtual_environment_vm.nodo]
+  }
 }

@@ -4,6 +4,17 @@ Vagrant.configure("2") do |config|
   config.vm.box_version = "20240821.0.1"   # versión fijada: la misma en casa y en clase
   config.vm.boot_timeout = 600   # VirtualBox sobre Hyper-V arranca lento
 
+  # ---------- Antes de instalar nada, en las tres VMs ----------
+  # En el primer arranque, Ubuntu lanza sus actualizaciones automáticas (apt-daily y apt-daily-upgrade),
+  # que ocupan apt: si coinciden con el apt-get de cada VM, este falla («Could not get lock»).
+  # Vagrant lanza este bloque antes que el de cada máquina
+  config.vm.provision "shell", name: "esperar-apt", inline: <<-SHELL
+    systemctl stop apt-daily.timer apt-daily-upgrade.timer   # que no empiecen ahora (vuelven al reiniciar)
+    while systemctl show -p ActiveState --value apt-daily.service apt-daily-upgrade.service | grep -q activating; do
+      sleep 5                                                 # y esperar a las que ya habían empezado
+    done
+  SHELL
+
   # ---------- Máquina 1: base de datos ----------
   config.vm.define "BBDDivan" do |bbdd|
     bbdd.vm.hostname = "servidorBBDDivan"
