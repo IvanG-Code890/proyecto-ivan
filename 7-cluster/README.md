@@ -149,6 +149,18 @@ terraform destroy              # responder "yes"; también borra ../ansible/host
 
 Para volver a tenerlo, `terraform apply` otra vez: crea las VMs y lanza el playbook.
 
+**Borrar solo la aplicación** (el cluster y las VMs se quedan):
+
+```bash
+ssh ivan@172.16.90.171 kubectl delete -f app-ivan.yaml   # el namespace ivan y lo que tiene (unos 10 segundos)
+cd 7-cluster/ansible
+ansible-playbook -i hosts cluster.yml                     # la vuelve a desplegar; lo demás ya está hecho y no cambia
+```
+
+- `app-ivan.yaml` está también en la carpeta de `ivan` del master: el playbook deja allí una copia antes de aplicarlo.
+- `terraform apply` no sirve para esto: si las VMs no cambian, no vuelve a lanzar el playbook.
+- Probado en casa (05/12/2026): el `delete`, 7 segundos; el playbook, 35 segundos, con `changed=1` en el master (solo la tarea que aplica la aplicación) y `changed=0` en los workers, y la página otra vez con HTTP 200 en los tres nodos.
+
 ## 6. Decisiones
 
 - **Un solo comando, cada herramienta con su papel:** Terraform crea las VMs y Ansible las configura, como pide el enunciado, pero se lanza solo `terraform apply`: el recurso `terraform_data.cluster` lanza el playbook con un `local-exec` (el hermano del `remote-exec`, que en vez de entrar en la VM ejecuta la orden en el PC). Lo hace después de escribir el inventario (`depends_on`), y otra vez si un apply vuelve a crear alguna VM (`replace_triggered_by`). Si el playbook falla, el siguiente apply lo repite. Comprobado aparte en casa (04/12/2026) con una copia del mecanismo: lanza Ansible, no lo repite si no hay cambios, lo repite al recrear una VM y tras un fallo.

@@ -1,6 +1,6 @@
 # Parte 6 — Kubernetes: los siete contenedores de la parte 5 (2 puntos)
 
-**Estado:** hecha y comprobada desde cero en clase (pcciberA-09, 02/12/2026) y en casa (Ubuntu en WSL con Docker Desktop, 28/11/2026), con un cluster nuevo que descargó las imágenes de Docker Hub. Desde el 04/12/2026 se levanta con un comando, `./levantar.sh`, y se entra sin `port-forward`: comprobado en casa ese día desde cero (`kind delete cluster` y `./levantar.sh`: 10 minutos con el disco lento de casa; la app, Adminer y Kibana respondieron en `localhost` desde Ubuntu y desde Windows).
+**Estado:** hecha y comprobada desde cero en clase (pcciberA-09, 02/12/2026) y en casa (Ubuntu en WSL con Docker Desktop, 28/11/2026), con un cluster nuevo que descargó las imágenes de Docker Hub. Desde el 04/12/2026 se levanta con un comando, `./levantar.sh`, y se entra sin `port-forward`: comprobado en casa ese día desde cero (`kind delete cluster` y `./levantar.sh`: 10 minutos con el disco lento de casa; la app, Adminer y Kibana respondieron en `localhost` desde Ubuntu y desde Windows). El 05/12/2026, en casa, probado también borrando solo lo desplegado (`kubectl delete -f ivan-k8s.yaml` y `./levantar.sh`, con el nodo en marcha y con el nodo parado: los datos y el *data view* siguen), y otra vez desde cero.
 
 Un único archivo, [`ivan-k8s.yaml`](ivan-k8s.yaml), despliega en Kubernetes los siete contenedores de la [parte 5](../5-efk-php/README.md): PostgreSQL, Adminer, Apache y PHP, con la app y las páginas estáticas del ejemplo del profesor, y Fluentd, Elasticsearch y Kibana para los logs de Apache. Cada uno tiene su Deployment (Fluentd, un DaemonSet) y su Service. Los datos sensibles van en un Secret, y los de PostgreSQL y Elasticsearch, en volúmenes persistentes. El cluster es [kind](https://kind.sigs.k8s.io/), un Kubernetes de un nodo que corre dentro de un contenedor de Docker; lo describe [`kind-ivan.yaml`](kind-ivan.yaml).
 
@@ -23,7 +23,7 @@ Los puertos 9091, 9092 y 5601 del PC los abre kind al crear el cluster, y llevan
 
 ```text
 6-kubernetes/
-├── levantar.sh        lo levanta todo con un comando: crea el cluster, aplica ivan-k8s.yaml y espera a los siete
+├── levantar.sh        lo levanta todo con un comando: crea el cluster (si no existe), aplica ivan-k8s.yaml y espera a los siete
 ├── ivan-k8s.yaml      namespace, Secret, ConfigMaps, PV y PVC, y Deployment (o DaemonSet) y Service para cada contenedor
 └── kind-ivan.yaml     el cluster kind "ivan", con la versión de Kubernetes fijada y los puertos 9091, 9092 y 5601 abiertos en el PC
 ```
@@ -93,16 +93,19 @@ cd 6-kubernetes
 ```bash
 kind create cluster --config kind-ivan.yaml        # el cluster, con los puertos 9091, 9092 y 5601; deja kubectl en el contexto "kind-ivan"
 kubectl apply -f ivan-k8s.yaml                     # crea los 21 objetos
-kubectl -n ivan rollout status deploy/postgres deploy/adminer deploy/php deploy/apache deploy/elasticsearch deploy/kibana ds/fluentd --timeout=20m
+kubectl -n ivan wait --for=condition=Available deployment --all --timeout=20m   # los seis Deployments listos
+kubectl -n ivan rollout status ds/fluentd --timeout=20m                           # y el DaemonSet de Fluentd
 ```
 
 Termina con `Listo:` y las direcciones: la app en http://localhost:9092, Adminer en http://localhost:9091 y Kibana en http://localhost:5601.
 
 - Es igual en casa y en clase. kind guarda la configuración de kubectl en `~/.kube/config`, fuera del repositorio.
-- Si el cluster ya existe, `kind create cluster` falla y el script se para: primero hay que borrarlo (ver [Parar y limpiar](#5-parar-y-limpiar)).
+- **Si el cluster `ivan` ya existe** (por ejemplo, después de borrar solo lo desplegado, ver [Parar y limpiar](#5-parar-y-limpiar)), el script no lo crea otra vez: dice `El cluster "ivan" ya existe`, arranca el nodo si estaba parado, espera a que conteste su API y sigue con `kubectl apply` y la espera.
+- Antes, comprueba que ese cluster tiene los puertos 9091, 9092 y 5601. Uno creado antes del 04/12/2026 no los tiene, y kind solo los abre al crear el cluster: en ese caso el script se para y dice cómo borrarlo para crearlo de nuevo.
 - La primera vez, el nodo descarga las siete imágenes. En clase (pcciberA-09, 02/12/2026), todo estaba listo a los 2 minutos y cuarto del `kind delete` + `kind create`, con la imagen del nodo ya descargada. En casa, entre 5 y 12 minutos después del `kind create` (con el disco lento de casa, ver [Decisiones](#6-decisiones)). Lo último es Kibana, que en su primer arranque crea unos 30 índices internos en Elasticsearch.
 - Mientras Elasticsearch arranca, el pod de Fluentd sale como `Init:0/1`: espera a que conteste. Ver [Decisiones](#6-decisiones).
 - `Productos.sql` solo se ejecuta la primera vez, con el volumen vacío. Las siguientes, el log de postgres dice `Skipping initialization`.
+- **En casa, postgres puede salir con `RESTARTS 1` la primera vez** (05/12/2026). Crea la base y ejecuta `Productos.sql` bien, pero después apaga su servidor temporal para arrancar el definitivo, y ese apagado tiene 60 segundos de plazo; con el disco lento de casa tardó más (`pg_ctl: server does not shut down`) y el contenedor salió con error. Kubernetes lo arrancó otra vez, encontró la base hecha y siguió con los datos bien. Las líneas de `Productos.sql` quedan entonces en el log del arranque anterior: `kubectl -n ivan logs deploy/postgres --previous`. En clase, con el disco rápido, no ha pasado.
 
 **Volver a generar las imágenes** (solo si cambia la app o un Dockerfile). Se construyen desde la carpeta de la parte 5, con una etiqueta nueva:
 
@@ -202,21 +205,29 @@ kubectl -n ivan exec deploy/elasticsearch -c elasticsearch -- curl -s "localhost
 
 ## 5. Parar y limpiar
 
+**Borrar lo desplegado** (el cluster se queda):
+
 ```bash
-kind delete cluster --name ivan        # borra el cluster entero, y con él todos los datos
+kubectl delete -f ivan-k8s.yaml        # los 21 objetos: el namespace ivan con todo lo que tiene, y los dos PV
+./levantar.sh                          # lo vuelve a desplegar (o: kubectl apply -f ivan-k8s.yaml)
 ```
 
-Para volver a tenerlo, `./levantar.sh` otra vez.
+- Si el nodo estaba parado, antes del `delete`: `docker start ivan-control-plane`, y esperar a que `kubectl get nodes` conteste (unos 40 segundos en casa).
+- El `delete` espera a que todo desaparezca: en casa (05/12/2026), 70 segundos, con código 0. Después, `kubectl get ns ivan` da `NotFound`.
+- Los datos siguen en el nodo: los PV apuntan a sus carpetas, `/data/postgres-ivan` y `/data/elasticsearch-ivan`, y al volver a desplegar la tabla, los logs y el *data view* de Kibana siguen ahí (es la persistencia que pide el enunciado). El log de postgres dice `Skipping initialization`.
+- **Para empezar también con los datos vacíos:** entre las dos órdenes, `docker exec ivan-control-plane rm -rf /data/postgres-ivan /data/elasticsearch-ivan /var/lib/fluentd-ivan`. Así PostgreSQL vuelve a ejecutar `Productos.sql`. `/var/lib/fluentd-ivan` guarda hasta dónde ha leído Fluentd cada archivo de log.
 
-- Solo las aplicaciones, sin borrar el cluster: `kubectl delete -f ivan-k8s.yaml` borra los 21 objetos, y los datos siguen en el nodo.
+**Borrar el cluster entero:**
 
-- Después de `kubectl delete -f`, un nuevo `kubectl apply -f ivan-k8s.yaml` vuelve a encontrar los datos: los PV apuntan a las mismas carpetas del nodo, `/data/postgres-ivan` y `/data/elasticsearch-ivan`.
+```bash
+kind delete cluster --name ivan        # el cluster, y con él todos los datos
+./levantar.sh                          # lo crea otra vez y lo despliega todo
+```
 - **Después de reiniciar el PC:**
   - El nodo de kind es un contenedor de Docker (`ivan-control-plane`), con la política de reinicio `on-failure`, y kind no garantiza que vuelva solo. Si `docker ps` no lo muestra, se arranca con `docker start ivan-control-plane`.
   - Probado en clase (04/11) con `docker stop` y `docker start` del nodo, y también tras un reinicio real del PC (06/11), con los cuatro primeros pods: la API volvió en segundos, los pods se reiniciaron solos y los datos seguían. Con los siete pods (clase, 02/12/2026), después de `docker start`: el nodo `Ready` a los 7 segundos, los siete pods listos a los 49 y la app con HTTP 200 a los 51.
   - Durante el primer medio minuto, la app puede dar **HTTP 500**, con `AH00898: DNS lookup failure for: php` en `kubectl -n ivan logs deploy/apache`. Es el DNS del cluster (CoreDNS), que todavía está arrancando: basta con esperar a que `kubectl -n kube-system get pods` lo muestre todo `1/1`.
   - Si el cluster no vuelve a estar `Ready`, se borra con `kind delete cluster --name ivan` y se crea de nuevo. Los datos se pierden.
-- **Para empezar con los datos vacíos, sin borrar el cluster:** `kubectl delete -f ivan-k8s.yaml`, después `docker exec ivan-control-plane rm -rf /data/postgres-ivan /data/elasticsearch-ivan /var/lib/fluentd-ivan`, y otra vez `kubectl apply`. `/var/lib/fluentd-ivan` guarda hasta dónde ha leído Fluentd cada archivo de log.
 
 ## 6. Decisiones
 
@@ -253,7 +264,8 @@ Para volver a tenerlo, `./levantar.sh` otra vez.
 - **Un Deployment por contenedor,** como recomienda el profesor: la base de datos y la aplicación nunca en el mismo pod.
 - **NodePort para Adminer, Apache y Kibana, ClusterIP para PHP, PostgreSQL y Elasticsearch:** se mantiene lo de la parte 5, donde solo se publicaban Adminer, Apache y Kibana (Fluentd solo publicaba el 24224 para el Docker del propio PC, y aquí no recibe nada por la red). En un cluster de varias máquinas, los NodePort 30091, 30092 y 30601 responden en la IP de cualquier nodo.
 - **Los puertos en el PC, con `extraPortMappings` de kind:** el nodo de kind es un contenedor de Docker, y sus NodePort no se ven desde el PC. `kind-ivan.yaml` le pide a Docker que publique el 9091, el 9092 y el 5601 del PC hacia los NodePort 30091, 30092 y 30601 del nodo, los mismos puertos que en la parte 5. Así se entra con http://localhost:9092 sin dejar abiertos cuatro `kubectl port-forward` (hasta el 04/12/2026 se hacía así). Solo se aplica al crear el cluster.
-- **Un script, `levantar.sh`, porque ninguna herramienta hace las dos cosas:** kind crea el cluster pero no despliega nada, y kubectl despliega pero no crea el cluster. El script son esas dos órdenes y la espera, para levantar la parte con un solo comando, como `docker compose up` en la parte 5. `set -euo pipefail` lo para en la primera orden que falle.
+- **Un script, `levantar.sh`, porque ninguna herramienta hace las dos cosas:** kind crea el cluster pero no despliega nada, y kubectl despliega pero no crea el cluster. El script son esas dos órdenes y la espera, para levantar la parte con un solo comando, como `docker compose up` en la parte 5. `set -euo pipefail` lo para en la primera orden que falle. Si el cluster ya existe, se salta `kind create cluster` y solo despliega, así sirve tanto desde cero como después de borrar solo lo desplegado (`kubectl delete -f`).
+- **La espera es `kubectl wait --for=condition=Available`, no `kubectl rollout status`:** cada Deployment tiene un plazo (`progressDeadlineSeconds`, 600 segundos por defecto), y si en ese tiempo no queda listo, Kubernetes lo marca `ProgressDeadlineExceeded` y `rollout status` termina con error al momento, aunque se le haya dado `--timeout=20m`. Kubernetes sigue intentándolo después: solo es la espera la que se rinde. Pasó en casa (05/12/2026), creando el cluster desde cero con las descargas de Docker Hub muy lentas (la imagen de PHP tardó más de 12 minutos): el script acabó con error y PostgreSQL y PHP arrancaron un rato después. `kubectl wait` solo mira si el Deployment está disponible y espera de verdad hasta los 20 minutos. Para Fluentd, que es un DaemonSet y no tiene ese plazo, sigue `rollout status`.
 - **El código va dentro de las imágenes, no en un volumen,** como recomienda el enunciado.
 - **El disco de casa es lento para Elasticsearch:** en Docker Desktop, cada escritura sincronizada (`fsync`) tardaba unos 180 ms (medido con `dd … oflag=dsync` dentro del nodo), y Elasticsearch llegó a tardar 47 segundos en guardar su estado. Por eso, en casa, Kibana tarda unos minutos en su primer arranque y los índices tardan en volver a abrirse tras reiniciar Elasticsearch. No cambia nada del archivo: solo hay que esperar.
 
