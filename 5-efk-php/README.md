@@ -1,6 +1,6 @@
 # Parte 5 — Docker: siete contenedores (2 puntos)
 
-**Estado:** hecha y comprobada en clase (pcciberA-09). Desde el 27/11/2026, con la aplicación y las páginas estáticas de ejemplo del profesor.
+**Estado:** hecha y comprobada en clase (pcciberA-09). Desde el 27/11/2026, con la aplicación y las páginas estáticas de ejemplo del profesor. El 07/12/2026, con el 9200 abierto en `127.0.0.1` y un identificador para cada línea de log, comprobada en casa desde cero (`down -v --rmi local` y `up -d`, 2 min 44 s): http://localhost:9200/_cat/indices?v responde y los 8 documentos de `apache-*` son las 8 líneas de Apache.
 
 Un [`docker-compose.yml`](docker-compose.yml) arranca siete contenedores, que forman dos circuitos:
 
@@ -13,7 +13,7 @@ navegador ──> :9092 apache ──(.php)──> php:9000 ──> postgres:543
                  └─ logs (driver fluentd de Docker) ──> 127.0.0.1:24224 fluentd ──> elasticsearch:9200 <── kibana <── :5601 navegador
 ```
 
-Desde el PC solo se publican Adminer (9091), Apache (9092) y Kibana (5601), y Fluentd en `127.0.0.1:24224`, solo para el Docker del propio PC. PHP, PostgreSQL y Elasticsearch quedan dentro de la red interna de Docker.
+Desde el PC solo se publican Adminer (9091), Apache (9092) y Kibana (5601), y en `127.0.0.1`, solo para el propio PC, Fluentd (24224, para el Docker del PC) y Elasticsearch (9200, para comprobar sus índices, como dice el enunciado). PHP y PostgreSQL quedan dentro de la red interna de Docker.
 
 ```text
 5-efk-php/
@@ -51,6 +51,7 @@ Desde el PC solo se publican Adminer (9091), Apache (9092) y Kibana (5601), y Fl
 | … con la aplicación de ejemplo montada | [`app/index.php`](app/index.php), la del profesor, copiada dentro de la imagen por [`php/Dockerfile`](php/Dockerfile). Ver [Decisiones](#6-decisiones) |
 | **5. Fluentd**: recibe los logs de Apache y los envía a Elasticsearch | Servicio `fluentd`: [`fluentd/fluent.conf`](fluentd/fluent.conf) escucha en el 24224 y guarda en `elasticsearch:9200`, en los índices `apache-AAAAMMDD`. Se usa la opción `logging`, que admite el enunciado |
 | **6. Elasticsearch** | Servicio `elasticsearch`: un solo nodo, con los datos en el volumen `esdatos` |
+| … y, según la NOTA del enunciado, el puerto 9200 expuesto para ver los índices en http://localhost:9200/_cat/indices?v | `127.0.0.1:9200:9200`: solo desde el propio PC. Ver [Comprobar](#4-comprobar), punto 4 |
 | **7. Kibana** en el puerto 5601, conectado a Elasticsearch | Servicio `kibana`: `5601:5601` y `ELASTICSEARCH_HOSTS: http://elasticsearch:9200` |
 | La app PHP con la tabla de productos y Kibana con los logs de Apache, en el navegador | http://localhost:9092 y http://localhost:5601, con el *data view* `apache-*`. Ver [Comprobar](#4-comprobar) |
 
@@ -58,7 +59,7 @@ Desde el PC solo se publican Adminer (9091), Apache (9092) y Kibana (5601), y Fl
 
 - Docker con Compose v2, la orden `docker compose` (con espacio). Probado en clase con Docker 29.5.2 y Compose 5.1.4. En casa, Docker Desktop con la integración en WSL activada, y los comandos lanzados desde Ubuntu (WSL), donde existe `$HOME`.
 - BuildKit, el constructor por defecto desde Docker 23 y el de Docker Desktop: lo necesita `COPY --chmod`.
-- Libres los puertos 9091, 9092 y 5601, y el 24224 en `127.0.0.1`: `ss -ltn | grep -E ':(9091|9092|5601|24224) '` no tiene que sacar nada.
+- Libres los puertos 9091, 9092 y 5601, y el 9200 y el 24224 en `127.0.0.1`: `ss -ltn | grep -E ':(9091|9092|5601|9200|24224) '` no tiene que sacar nada.
 - En clase, una sesión de Docker Hub (`docker login`), porque toda el aula sale por la misma IP y Docker Hub limita las descargas sin sesión. Mejor con un *Personal Access Token* de solo lectura que con la contraseña. La sesión queda en `~/.docker/config.json`, fuera del repositorio: haz `docker logout` al terminar. Elasticsearch y Kibana vienen de `docker.elastic.co`, que no tiene ese límite.
 - Unos 4,5 GB de disco para las imágenes: Elasticsearch y Kibana ocupan 1,4 GB cada una, PHP 0,5 GB y PostgreSQL 0,45 GB. La primera descarga tarda unos minutos.
 - Unos 3,5 GB de RAM: en clase, con los siete en marcha, 3,3 GB. Casi todo es de Elasticsearch (1,8 GB) y Kibana (1,4 GB).
@@ -124,19 +125,20 @@ Entra en `?pgsql=postgres&username=root&db=ivan&ns=public`, y en la lista de tab
 
 **3. PHP sin acceso público:** en `docker compose ps`, `php` muestra solo `9000/tcp`, sin `0.0.0.0:…->`. Desde el PC, `curl http://localhost:9000` no conecta.
 
-**4. Los logs llegan a Elasticsearch:** recarga la página del 9092 unas cuantas veces y pregunta a Elasticsearch, desde dentro de su contenedor, porque no publica ningún puerto:
+**4. Los logs llegan a Elasticsearch:** recarga la página del 9092 unas cuantas veces y abre en el navegador http://localhost:9200/_cat/indices?v, como dice el enunciado. Desde la terminal:
 
 ```bash
-docker compose exec elasticsearch curl -s "localhost:9200/_cat/indices/apache-*?v&h=index,docs.count"
-docker compose exec elasticsearch curl -s "localhost:9200/apache-*/_search?size=2&sort=@timestamp:desc&_source=@timestamp,source,log"
+curl -s "localhost:9200/_cat/indices/apache-*?v&h=index,docs.count"
+curl -s "localhost:9200/apache-*/_search?size=2&sort=@timestamp:desc&_source=@timestamp,source,log"
+docker compose logs --no-log-prefix apache | wc -l     # las líneas que ha escrito Apache
 ```
 
-Sale un índice por día (`apache-20261104`) con un documento por línea de log: los accesos (`"source":"stdout"`, como `"GET / HTTP/1.1" 200 794`) y los mensajes de Apache (`"source":"stderr"`, como `AH00489: Apache/2.4.69 (Unix) configured -- resuming normal operations`). Mientras se depura, `docker compose logs fluentd` enseña cada línea que llega.
+Sale un índice por día (`apache-20261104`) con un documento por línea de log: los accesos (`"source":"stdout"`, como `"GET / HTTP/1.1" 200 794`) y los mensajes de Apache (`"source":"stderr"`, como `AH00489: Apache/2.4.69 (Unix) configured -- resuming normal operations`). Ni una de más ni una de menos: si todo se ha levantado desde cero (`down -v` y `up -d`), `docs.count` es igual al número de líneas de Apache (después de un `down` sin `-v`, los documentos de antes siguen en Elasticsearch y salen más). Mientras se depura, `docker compose logs fluentd` enseña cada línea que llega.
 
 **5. Kibana:** http://localhost:5601.
 
 1. Menú (☰) → **Discover** → **Create data view**.
-2. Nombre: `Logs de Apache`. *Index pattern*: `apache-*`. *Timestamp field*: `@timestamp`.
+2. Nombre: `Logs de Apache`. *Index pattern*: `apache-*` (el patrón `*` del enunciado también vale: en este Elasticsearch solo coincide con los índices de Apache). *Timestamp field*: `@timestamp`.
 3. **Save data view to Kibana**. Salen las líneas de log de Apache, con los campos `log`, `source`, `container_name` y `@timestamp`. Si no sale nada, amplía el rango de tiempo, arriba a la derecha (por ejemplo, *Last 24 hours*).
 
 Lo mismo, sin el navegador, con la API de Kibana:
@@ -187,7 +189,7 @@ sudo rm -rf ~/datos-postgressql  # borra la base de datos; el siguiente "up" vue
 - **Las gemas de Fluentd:** `elasticsearch` 8.19.3 y `fluent-plugin-elasticsearch` 5.4.3, el de la documentación oficial de Fluentd. La gema `elasticsearch` tiene que ser de la misma versión mayor que el servidor (8). Se instala primero, y el plugin con `--conservative`, para que no instale además la 9, la última. Comprobado en la imagen con `gem list`: solo está la 8.19.3.
 - **`userns_mode: host` en `postgres`:** el Docker del aula usa *userns-remap*, y el root de los contenedores no es root en el PC. Sin esta línea, postgres no puede adueñarse de `~/datos-postgressql` y no arranca. Es la solución que propone el profesor en el enunciado. Solo afecta a este servicio, y en Docker Desktop no estorba.
 - **`node.store.allow_mmap: "false"` en Elasticsearch:** sin esto, Elasticsearch usa `mmap` para leer los índices y necesita `vm.max_map_count` de al menos 262144. En pcciberA-09 vale 65530, y cambiarlo pide `sudo` y se pierde al reiniciar. Sin `mmap`, Elasticsearch va algo más lento, pero para unos cuantos logs no se nota.
-- **Elasticsearch sin seguridad** (`xpack.security.enabled: "false"`) y en un solo nodo (`discovery.type: single-node`), como en la documentación de Fluentd. Así no hay contraseñas ni certificados entre Fluentd, Elasticsearch y Kibana. No publica ningún puerto: Fluentd y Kibana llegan por la red interna. `ES_JAVA_OPTS: -Xms1g -Xmx1g` limita su memoria; sin límite, la calcula a partir de toda la RAM del PC.
+- **Elasticsearch sin seguridad** (`xpack.security.enabled: "false"`) y en un solo nodo (`discovery.type: single-node`), como en la documentación de Fluentd. Así no hay contraseñas ni certificados entre Fluentd, Elasticsearch y Kibana. Fluentd y Kibana llegan por la red interna; el 9200 se publica solo para comprobar los índices desde el navegador, como dice la NOTA del enunciado, y solo en `127.0.0.1`: sin contraseña, no conviene abrirlo a la red del aula. `ES_JAVA_OPTS: -Xms1g -Xmx1g` limita su memoria; sin límite, la calcula a partir de toda la RAM del PC.
 - **`Productos.sql`:** el del ejemplo del profesor, con la columna `foto`, que es la que lee su `index.php`. El script del apartado de Kubernetes del enunciado es otro (con `tipo`, sin `foto`): con él, la app no mostraría nada. No hace falta `ALTER ROLE` ni `GRANT`: con `POSTGRES_USER: root` y `POSTGRES_PASSWORD: clave1`, root ya es superusuario con esa clave, y `POSTGRES_DB: ivan` crea la base.
 - **La app va en las dos imágenes, Apache y PHP, y en la misma ruta (`/var/www/html`),** como en el ejemplo del profesor, que monta la misma carpeta en los dos: Apache solo pasa a PHP-FPM la ruta del archivo, y PHP lo lee de su propio disco. Además, Apache necesita su copia para encontrar `index.php` como página de inicio y para servir `index.html` y las fotos. Es mejor que el código vaya dentro de la imagen que en un volumen, como recomienda el enunciado para Kubernetes.
 - **`pdo_pgsql` y `pgsql`:** `index.php` usa PDO, y con `pgsql` también funcionaría una app que use `pg_connect()`.
@@ -199,6 +201,10 @@ sudo rm -rf ~/datos-postgressql  # borra la base de datos; el siguiente "up" vue
   - **La causa:** `depends_on` solo esperaba a que el contenedor fluentd *arrancara*, y Fluentd tarda un segundo más en escuchar. Mientras tanto, `docker-proxy`, el programa de Docker que atiende los puertos publicados, ya aceptaba la conexión. Docker daba los logs por entregados, y el proxy los tiraba.
   - **El arreglo:** con el *healthcheck*, Apache arranca cuando Fluentd escucha de verdad. Con `request-ack`, Fluentd confirma cada envío y, si la confirmación no llega, Docker lo reenvía.
   - **Comprobado:** con fluentd parado, Apache sigue respondiendo y sus logs llegan todos (4 de 4) en cuanto Fluentd vuelve.
+- **Un identificador para cada línea (`elasticsearch_genid`) y `request_timeout 30s`** (07/12/2026), lo mismo que la [parte 6](../6-kubernetes/README.md) desde el 28/11:
+  - **El fallo:** en una prueba desde cero en casa, las 4 líneas del arranque de Apache salieron dos veces en Kibana.
+  - **La causa:** el primer envío de Fluentd tardó más de 5 segundos (el límite por defecto), porque Elasticsearch estaba creando el índice del día con un disco lento. Elasticsearch sí había guardado las líneas, pero Fluentd dio el envío por fallido y lo repitió.
+  - **El arreglo:** [`fluent.conf`](fluentd/fluent.conf) da a cada línea un identificador aleatorio al entrar en Fluentd, antes de guardarla para enviar, y Elasticsearch lo usa como `_id`. Un reenvío lleva los mismos identificadores y sobrescribe los documentos en lugar de duplicarlos. Además, espera hasta 30 segundos la respuesta.
 - **La contraseña `clave1` está en el `docker-compose.yml`:** la fija el enunciado y solo sirve para este laboratorio. En la [parte 6](../6-kubernetes/README.md), la misma va en un *Secret* de Kubernetes.
 - **Sin la línea `version:`** en el `docker-compose.yml`: Compose v2 la considera obsoleta y solo genera un aviso.
 

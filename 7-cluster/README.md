@@ -90,14 +90,16 @@ ok: [k8s-worker1-ivan] => { "msg": "http://172.16.90.172:30080/ responde HTTP 20
 ok: [k8s-worker2-ivan] => { "msg": "http://172.16.90.173:30080/ responde HTTP 200 con «Ivan Gastineau Laine»" }
 ```
 
-La segunda ejecución tardó 20 segundos y no cambió nada:
+La segunda ejecución tardó 20 segundos y no cambió nada (el resumen, con las esperas del principio y el resumen final que se añadieron el 04/12, en casa el 05/12/2026):
 
 ```text
 PLAY RECAP
-k8s-master-ivan   : ok=30  changed=0  unreachable=0  failed=0  skipped=3
-k8s-worker1-ivan  : ok=23  changed=0  unreachable=0  failed=0  skipped=5
-k8s-worker2-ivan  : ok=23  changed=0  unreachable=0  failed=0  skipped=5
+k8s-master-ivan   : ok=33  changed=0  unreachable=0  failed=0  skipped=3
+k8s-worker1-ivan  : ok=24  changed=0  unreachable=0  failed=0  skipped=5
+k8s-worker2-ivan  : ok=24  changed=0  unreachable=0  failed=0  skipped=5
 ```
+
+La primera vez, desde cero, salen más `ok` y muchos `changed` (en casa, el 05/12: `ok=36/29/29`, `changed=18/14/14`): es cuando se instala todo.
 
 **Terraform:** `terraform apply` creó las tres VMs en 47 segundos, y después `terraform plan` dice `No changes. Your infrastructure matches the configuration.`
 

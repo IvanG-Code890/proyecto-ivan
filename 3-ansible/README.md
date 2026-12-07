@@ -52,7 +52,7 @@ ansible-playbook -i hosts playbook.yml         # aplica las tareas en WEB2ivan y
 
 ## 4. Comprobar
 
-**Salida del playbook (clase, 27/11/2026).** Primera ejecución:
+**Salida del playbook (clase, 27/11/2026; el resumen, con las tres esperas del principio que se añadieron el 04/12, en casa el 07/12/2026).** Primera ejecución:
 
 ```text
 TASK [Desinstalar apache2]
@@ -68,10 +68,11 @@ ok: [WEB2ivan] => { "msg": "nginx responde con HTTP 200 en WEB2ivan" }
 ok: [WEB3ivan] => { "msg": "nginx responde con HTTP 200 en WEB3ivan" }
 
 PLAY RECAP
-WEB2ivan : ok=10  changed=3  unreachable=0  failed=0  skipped=0
-WEB3ivan : ok=10  changed=5  unreachable=0  failed=0  skipped=0
+WEB2ivan : ok=13  changed=3  unreachable=0  failed=0  skipped=0
+WEB3ivan : ok=13  changed=5  unreachable=0  failed=0  skipped=0
 ```
 
+- Las tres primeras tareas (`pre_tasks`) esperan a que Ubuntu termine su primer arranque (cloud-init y las actualizaciones automáticas). No cambian nada: siempre salen `ok`.
 - **WEB2ivan** ya tenía nginx (de la parte 2) y no tenía apache2. Cambian el usuario, el directorio y la página.
 - **WEB3ivan** tenía apache2 (de la parte 2). Además, se desinstala apache2 y se instala nginx.
 - «Arrancar nginx» sale `ok` en las dos, porque apt ya arranca nginx al instalarlo.
@@ -108,7 +109,7 @@ terraform apply -replace='proxmox_virtual_environment_vm.vm["WEB2ivan"]' -replac
 
 - **WEB2ivan y WEB3ivan, las VMs de Terraform,** porque así lo pide el enunciado. Una versión anterior del enunciado dejaba elegir, y esta parte se hizo primero con las VMs de Vagrant (WEB0 y WEB1); se cambió el 27/11/2026.
 - **El usuario `ubuntu` y la clave `~/.ssh/id_rsa`:** son el usuario y la clave que la parte 2 configura con cloud-init. No hace falta copiar ni preparar claves.
-- **Todo en el inventario y nada en `ansible.cfg`:** en casa la carpeta está en `/mnt/c` y tiene permisos de escritura para todos, y Ansible ignora un `ansible.cfg` en una carpeta así. Con todo en `hosts`, funciona igual en los dos sitios.
+- **Todo en el inventario y nada en `ansible.cfg`:** en casa la carpeta está en un disco de Windows (`/mnt/d`, en WSL) y tiene permisos de escritura para todos, y Ansible ignora un `ansible.cfg` en una carpeta así. Con todo en `hosts`, funciona igual en los dos sitios.
 - **`StrictHostKeyChecking=no` y `UserKnownHostsFile=/dev/null`:** si las VMs se recrean con Terraform, cambia su clave de host, y ssh se negaría a conectar por no coincidir con la guardada. Son VMs de prácticas, no máquinas de producción.
 - **apache2 se desinstala antes de instalar nginx:** apache2 ocupa el puerto 80 en WEB3ivan, y nginx no podría arrancar. En la primera ejecución se ve en acción: las dos tareas salen `changed` en WEB3ivan.
 - **La comprobación con `uri`** y no solo con `service`: que el servicio esté «arrancado» no garantiza que conteste. Una petición HTTP real sí lo demuestra, y si falla, el playbook acaba en error.

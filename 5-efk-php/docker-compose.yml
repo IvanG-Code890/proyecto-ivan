@@ -97,6 +97,10 @@ services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.19.24
     container_name: elasticsearch
+    # Para comprobar los índices desde el navegador, como dice el enunciado: http://localhost:9200/_cat/indices?v
+    # Solo en 127.0.0.1: Elasticsearch va sin contraseña, y así no queda abierto a la red del aula
+    ports:
+      - "127.0.0.1:9200:9200"
     environment:
       discovery.type: single-node
       xpack.security.enabled: "false"
