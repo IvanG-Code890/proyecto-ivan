@@ -50,7 +50,7 @@ Todo está automatizado: cada parte se crea desde cero con un solo comando, lanz
 | 3 | `ansible-playbook -i hosts playbook.yml` | — (sus VMs son las de la parte 2) | 1-2 min |
 | 4 | `docker compose up -d` | `docker compose down --rmi local` | 1-2 min |
 | 5 | `docker compose up -d` | `docker compose down -v --rmi local` y `sudo rm -rf ~/datos-postgressql` | 3 min |
-| 6 | `./levantar.sh` (crea el cluster kind si no existe y despliega con kubectl) | Lo desplegado: `kubectl delete -f ivan-k8s.yaml`. El cluster entero: `kind delete cluster --name ivan` | 2-3 min en clase |
+| 6 | `./levantar.sh` (crea el cluster kind si no existe y despliega con kubectl). En otro cluster, `kubectl apply -f ivan-k8s.yaml` desde su master (ver el README de la parte 6) | Lo desplegado: `kubectl delete -f ivan-k8s.yaml`. El cluster entero: `kind delete cluster --name ivan` | 2-3 min en clase |
 | 7 | `terraform apply` (Terraform crea las VMs y lanza Ansible) | `terraform destroy` | 8-10 min |
 
 En las partes 2 y 7, la primera vez en cada carpeta hace falta además `terraform init` y el token del Proxmox en `terraform.tfvars` (ver su README).

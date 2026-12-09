@@ -455,9 +455,19 @@ spec:
             # Sin mmap no necesita vm.max_map_count=262144 en el nodo
             - name: node.store.allow_mmap
               value: "false"
-            # Sin límite, calcula su memoria a partir de toda la RAM del PC
+            # Sin límite, calcula su memoria a partir de toda la RAM del PC. 512 MB bastan para los logs de la
+            # práctica y caben en un nodo de 2 GB (con 1 GB, un worker de 2 GB de un cluster kubeadm se colgaba)
             - name: ES_JAVA_OPTS
-              value: -Xms1g -Xmx1g
+              value: -Xms512m -Xmx512m
+          # La memoria que pide (solo se pone en un nodo que la tenga libre) y la máxima (si se pasa, Kubernetes
+          # reinicia este contenedor, en lugar de quedarse sin memoria el nodo entero). Con Kibana, que pide lo
+          # mismo, suman 2 GiB: en un cluster de workers de 2 GB, cada uno va a un nodo distinto. Medido: unos
+          # 1000 MB en un worker de 2 CPUs y unos 1100 en kind, que ve todas las CPU del PC
+          resources:
+            requests:
+              memory: 1Gi
+            limits:
+              memory: 1536Mi
           ports:
             - containerPort: 9200
           # Listo cuando contesta su API, como el healthcheck de la parte 5
@@ -509,6 +519,12 @@ spec:
           env:
             - name: ELASTICSEARCH_HOSTS
               value: http://elasticsearch:9200
+          # Como Elasticsearch: la memoria que pide y la máxima
+          resources:
+            requests:
+              memory: 1Gi
+            limits:
+              memory: 1280Mi
           ports:
             - containerPort: 5601
           # Listo cuando su web funciona: hasta entonces /api/status responde 503 ("Kibana server is not ready yet")

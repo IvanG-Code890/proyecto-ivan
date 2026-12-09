@@ -1,6 +1,6 @@
 # Parte 6 — Kubernetes: los siete contenedores de la parte 5 (2 puntos)
 
-**Estado:** hecha y comprobada desde cero en clase (pcciberA-09, 02/12/2026) y en casa (Ubuntu en WSL con Docker Desktop, 28/11/2026), con un cluster nuevo que descargó las imágenes de Docker Hub. Desde el 04/12/2026 se levanta con un comando, `./levantar.sh`, y se entra sin `port-forward`: comprobado en casa ese día desde cero (`kind delete cluster` y `./levantar.sh`: 10 minutos con el disco lento de casa; la app, Adminer y Kibana respondieron en `localhost` desde Ubuntu y desde Windows). El 05/12/2026, en casa, probado también borrando solo lo desplegado (`kubectl delete -f ivan-k8s.yaml` y `./levantar.sh`, con el nodo en marcha y con el nodo parado: los datos y el *data view* siguen), y otra vez desde cero.
+**Estado:** hecha y comprobada desde cero en clase (pcciberA-09, 02/12/2026) y en casa (Ubuntu en WSL con Docker Desktop, 28/11/2026), con un cluster nuevo que descargó las imágenes de Docker Hub. Desde el 04/12/2026 se levanta con un comando, `./levantar.sh`, y se entra sin `port-forward`: comprobado en casa ese día desde cero (`kind delete cluster` y `./levantar.sh`: 10 minutos con el disco lento de casa; la app, Adminer y Kibana respondieron en `localhost` desde Ubuntu y desde Windows). El 05/12/2026, en casa, probado también borrando solo lo desplegado (`kubectl delete -f ivan-k8s.yaml` y `./levantar.sh`, con el nodo en marcha y con el nodo parado: los datos y el *data view* siguen), y otra vez desde cero. El 09/12/2026, probada también fuera de kind, en un cluster kubeadm de tres máquinas con workers de 2 GB (ver [En otro cluster](#en-otro-cluster-por-ejemplo-el-de-clase-con-vagrant-ssh-controlplane)). Desde ese día, Elasticsearch tiene 512 MB de heap, y él y Kibana declaran su memoria (`resources`): comprobado en ese cluster y en kind, borrando solo lo desplegado y con `./levantar.sh` (4 minutos y 51 segundos en casa; los datos y el *data view* siguen).
 
 Un único archivo, [`ivan-k8s.yaml`](ivan-k8s.yaml), despliega en Kubernetes los siete contenedores de la [parte 5](../5-efk-php/README.md): PostgreSQL, Adminer, Apache y PHP, con la app y las páginas estáticas del ejemplo del profesor, y Fluentd, Elasticsearch y Kibana para los logs de Apache. Cada uno tiene su Deployment (Fluentd, un DaemonSet) y su Service. Los datos sensibles van en un Secret, y los de PostgreSQL y Elasticsearch, en volúmenes persistentes. El cluster es [kind](https://kind.sigs.k8s.io/), un Kubernetes de un nodo que corre dentro de un contenedor de Docker; lo describe [`kind-ivan.yaml`](kind-ivan.yaml).
 
@@ -77,7 +77,9 @@ Las imágenes de PHP, Apache y Fluentd salen de los Dockerfile de la parte 5 y e
   - Las siete imágenes de los pods son públicas, y no hace falta sesión para descargarlas. Cinco son de Docker Hub (`postgres`, `adminer` y las tres `leviatan888/…`), y en clase cuentan para el límite de descargas de la IP del aula. Elasticsearch y Kibana vienen de `docker.elastic.co`.
   - La imagen del nodo, `kindest/node`, la descarga Docker, así que usa tu `docker login` si lo has hecho.
   - Solo hace falta sesión, y con permiso de escritura, para volver a subir las imágenes.
-- **Recursos:** unos 4,5 GB de RAM con los siete pods (medido en casa: 4,6 GB al arrancar y 3,9 GB después; en clase, 3,8 GB), y unos 3 GB de disco: 1,3 GB la imagen del nodo y 1,7 GB las de los pods, de las que Elasticsearch y Kibana son 1,2 GB.
+- **Recursos:**
+  - **RAM:** unos 2 GB los siete pods y 2,75 GB el nodo de kind entero (medido en casa el 09/12/2026, con Elasticsearch a 512 MB; antes, con 1 GB, unos 4,5 GB). En un cluster de varios nodos, dos workers de 2 GB: ver [En otro cluster](#en-otro-cluster-por-ejemplo-el-de-clase-con-vagrant-ssh-controlplane).
+  - **Disco:** unos 3 GB: 1,3 GB la imagen del nodo y 1,7 GB las de los pods, de las que Elasticsearch y Kibana son 1,2 GB.
 
 ## 3. Levantar
 
@@ -93,19 +95,68 @@ cd 6-kubernetes
 ```bash
 kind create cluster --config kind-ivan.yaml        # el cluster, con los puertos 9091, 9092 y 5601; deja kubectl en el contexto "kind-ivan"
 kubectl apply -f ivan-k8s.yaml                     # crea los 21 objetos
-kubectl -n ivan wait --for=condition=Available deployment --all --timeout=20m   # los seis Deployments listos
+kubectl -n ivan wait --for=condition=Available --timeout=20m deployment/postgres deployment/adminer deployment/php deployment/apache deployment/elasticsearch deployment/kibana   # los seis Deployments listos
 kubectl -n ivan rollout status ds/fluentd --timeout=20m                           # y el DaemonSet de Fluentd
 ```
 
 Termina con `Listo:` y las direcciones: la app en http://localhost:9092, Adminer en http://localhost:9091 y Kibana en http://localhost:5601.
 
 - Es igual en casa y en clase. kind guarda la configuración de kubectl en `~/.kube/config`, fuera del repositorio.
+- **Si no hay kind**, por ejemplo dentro del master de otro cluster, el script no crea ningún cluster: despliega en el que ya usa kubectl. Ver [En otro cluster](#en-otro-cluster-por-ejemplo-el-de-clase-con-vagrant-ssh-controlplane).
 - **Si el cluster `ivan` ya existe** (por ejemplo, después de borrar solo lo desplegado, ver [Parar y limpiar](#5-parar-y-limpiar)), el script no lo crea otra vez: dice `El cluster "ivan" ya existe`, arranca el nodo si estaba parado, espera a que conteste su API y sigue con `kubectl apply` y la espera.
 - Antes, comprueba que ese cluster tiene los puertos 9091, 9092 y 5601. Uno creado antes del 04/12/2026 no los tiene, y kind solo los abre al crear el cluster: en ese caso el script se para y dice cómo borrarlo para crearlo de nuevo.
 - La primera vez, el nodo descarga las siete imágenes. En clase (pcciberA-09, 02/12/2026), todo estaba listo a los 2 minutos y cuarto del `kind delete` + `kind create`, con la imagen del nodo ya descargada. En casa, entre 5 y 12 minutos después del `kind create` (con el disco lento de casa, ver [Decisiones](#6-decisiones)). Lo último es Kibana, que en su primer arranque crea unos 30 índices internos en Elasticsearch.
 - Mientras Elasticsearch arranca, el pod de Fluentd sale como `Init:0/1`: espera a que conteste. Ver [Decisiones](#6-decisiones).
 - `Productos.sql` solo se ejecuta la primera vez, con el volumen vacío. Las siguientes, el log de postgres dice `Skipping initialization`.
 - **En casa, postgres puede salir con `RESTARTS 1` la primera vez** (05/12/2026). Crea la base y ejecuta `Productos.sql` bien, pero después apaga su servidor temporal para arrancar el definitivo, y ese apagado tiene 60 segundos de plazo; con el disco lento de casa tardó más (`pg_ctl: server does not shut down`) y el contenedor salió con error. Kubernetes lo arrancó otra vez, encontró la base hecha y siguió con los datos bien. Las líneas de `Productos.sql` quedan entonces en el log del arranque anterior: `kubectl -n ivan logs deploy/postgres --previous`. En clase, con el disco rápido, no ha pasado.
+
+### En otro cluster (por ejemplo, el de clase, con `vagrant ssh controlplane`)
+
+`ivan-k8s.yaml` sirve en cualquier cluster de Kubernetes: no tiene nada de kind. Lo de kind es `kind-ivan.yaml`, que en otro cluster no se usa. `levantar.sh` sirve en los dos: si no encuentra `kind`, no crea ningún cluster y despliega en el que ya usa kubectl.
+
+**Probado el 09/12/2026** en un cluster kubeadm de tres máquinas, el de la [parte 7](../7-cluster/README.md): un master y dos workers de 2 GB, con Kubernetes 1.37.2 y containerd. Se entró en el master como se entraría con `vagrant ssh controlplane`. Los siete estuvieron listos en 5 minutos y 16 segundos, y la app, Adminer, Kibana y los logs de Apache en Elasticsearch funcionaron, por la IP de los dos workers. También con `bash levantar.sh`, sin kind y lanzado desde otra carpeta: código 0 en 4 minutos y 17 segundos, y las direcciones que escribe al final, con HTTP 200. Si kubectl no llega al cluster, el script se para sin desplegar nada.
+
+1. Entrar en el master del cluster, en la máquina donde está y en la carpeta de su Vagrantfile:
+
+   ```bash
+   vagrant ssh controlplane
+   ```
+
+2. Tener la carpeta `6-kubernetes` dentro de la VM, o al menos `ivan-k8s.yaml` y `levantar.sh`. Vagrant comparte con la VM la carpeta del Vagrantfile, en `/vagrant`, salvo que su Vagrantfile lo desactive: se copia ahí desde fuera, y dentro es `/vagrant/6-kubernetes`. También vale clonar el repositorio dentro de la VM.
+3. Desplegar y esperar, con el script:
+
+   ```bash
+   cd /vagrant/6-kubernetes
+   bash levantar.sh       # "No hay kind", los nodos del cluster, los 21 objetos, la espera y "Listo:" con la IP de un nodo
+   ```
+
+   - Con `bash levantar.sh` funciona aunque la carpeta compartida no conserve el permiso de ejecución.
+   - Si kubectl no llega al cluster, el script se para y dice cómo probar con la configuración de root: `sudo KUBECONFIG=/etc/kubernetes/admin.conf bash levantar.sh`.
+
+   O a mano, con las mismas órdenes que el script, sin la parte de kind:
+
+   ```bash
+   kubectl apply -f /vagrant/ivan-k8s.yaml           # los 21 objetos
+   kubectl -n ivan wait --for=condition=Available deployment/postgres deployment/adminer deployment/php deployment/apache deployment/elasticsearch deployment/kibana --timeout=20m
+   kubectl -n ivan rollout status ds/fluentd --timeout=20m
+   kubectl -n ivan get pods -o wide                   # los siete 1/1, y en qué nodo está cada uno
+   kubectl get nodes -o wide                          # la IP de cada nodo (INTERNAL-IP)
+   ```
+
+   La espera nombra los seis Deployments en lugar de usar `--all`. Con `--all` esperaría también a cualquier otro Deployment del namespace `ivan` que no sea de esta parte: en la prueba esperó a la app de la parte 7, que estaba en ese namespace.
+4. Abrir el navegador con la IP de cualquier nodo: `http://<IP>:30092` (la app), `http://<IP>:30091` (Adminer) y `http://<IP>:30601` (Kibana). Aquí no hay `localhost:9092`, que es un puerto que abre kind en el PC. Si los nodos están en una red privada de VirtualBox (192.168.56.x), solo se llega desde la máquina del cluster.
+5. Borrar: `kubectl delete -f /vagrant/ivan-k8s.yaml`.
+
+**En un cluster de varios nodos hay que tener en cuenta:**
+- **La memoria.** Elasticsearch y Kibana piden 1 GiB cada uno (`resources.requests`), así que en workers de 2 GB van a nodos distintos. Pueden usar como máximo 1,5 GiB Elasticsearch y 1,25 GiB Kibana (`limits`).
+  - Hacen falta dos workers de 2 GB. En la prueba, Elasticsearch usaba 1021 MB y Kibana 729 MB.
+  - Si ningún nodo tiene esa memoria libre, el pod se queda en `Pending`, y `kubectl -n ivan describe pod` dice `Insufficient memory`.
+  - Antes de este cambio, un worker de 2 GB se quedó colgado: ver [Decisiones](#6-decisiones).
+- **Los datos se quedan en un nodo.** Cada PV es una carpeta (`hostPath`) del nodo donde arranca el pod.
+  - Si al volver a desplegar, PostgreSQL o Elasticsearch caen en otro nodo, empiezan con la carpeta vacía de ese nodo. La tabla sale igual, porque `Productos.sql` se vuelve a ejecutar, pero no los cambios ni el *data view* de antes. Pasó en la prueba.
+  - Para evitarlo haría falta un almacenamiento compartido entre los nodos, por ejemplo NFS, o atar esos dos pods a un nodo. En kind no pasa: tiene un solo nodo.
+- **Los NodePort son de todo el cluster.** Si otro despliegue del mismo cluster ya usa el 30091, el 30092 o el 30601, el `apply` falla en ese Service con `provided port is already allocated`. Se cambia su `nodePort:` en el archivo, a otro entre 30000 y 32767.
+- **Lo demás no choca con otros despliegues.** El namespace, los PV y las carpetas del nodo llevan `ivan`, y Fluentd, con un pod en cada worker, solo lee los logs de este Apache. Los lee en el formato de containerd (CRI), el de cualquier cluster kubeadm actual.
 
 **Volver a generar las imágenes** (solo si cambia la app o un Dockerfile). Se construyen desde la carpeta de la parte 5, con una etiqueta nueva:
 
@@ -257,15 +308,28 @@ kind delete cluster --name ivan        # el cluster, y con él todos los datos
   - **Espera a Elasticsearch con un initContainer**, como el `depends_on` con `service_healthy` de la parte 5. Sin él, al probarlo en casa, el plugin no encontraba Elasticsearch al arrancar y Fluentd se caía y volvía a arrancar cada segundo durante casi tres minutos, con miles de líneas de error. El initContainer usa la misma imagen (Ruby ya viene en ella, así no se descarga otra) y pregunta cada 3 segundos por `/_cluster/health`.
   - **Cada línea tiene un identificador propio:** el filtro `elasticsearch_genid` le pone uno único (aleatorio) al entrar en Fluentd, antes de guardarla en el buffer, y el plugin lo usa como `_id` del documento. Al probarlo en casa, Elasticsearch tardaba más de los 5 segundos que espera el plugin por defecto, el plugin reenviaba el bloque, y cada línea quedaba **dos veces**. Un reenvío lleva los mismos identificadores, así que sobrescribe el documento en vez de duplicarlo; además, `request_timeout` pasa a 30 segundos.
   - **El identificador no se calcula con el contenido de la línea.** Se probó así primero (`use_record_as_seed`), pero el plugin solo usa la hora en segundos: dos líneas idénticas del mismo segundo, como dos `GET /` seguidos desde la misma IP, daban el mismo `_id`, y Elasticsearch guardaba solo una (en clase, el 02/12/2026, se perdieron 5 de 12 líneas). Con el identificador aleatorio, 5 `GET /` lanzados a la vez son 5 documentos.
-- **Elasticsearch, como en la parte 5:** un solo nodo, sin seguridad (`xpack.security.enabled: false`), `node.store.allow_mmap: false` (así el nodo no necesita `vm.max_map_count=262144`) y 1 GB de memoria para Java.
+- **Elasticsearch, como en la parte 5:** un solo nodo, sin seguridad (`xpack.security.enabled: false`), `node.store.allow_mmap: false` (así el nodo no necesita `vm.max_map_count=262144`) y 512 MB de memoria para Java (`-Xms512m -Xmx512m`; hasta el 09/12/2026, 1 GB, como en la parte 5). Para los logs de la práctica sobra: así usa unos 1000 MB en total, y cabe en un worker de 2 GB.
   - Se ejecuta con el usuario 1000, y la carpeta del nodo la crea root: un initContainer, como root, se la da con `chown` antes de arrancar.
   - Un Deployment con `Recreate` y no un StatefulSet: con una sola réplica y un PV explícito, es lo mismo que PostgreSQL y más sencillo.
   - Service `ClusterIP`: en la parte 5 tampoco publicaba ningún puerto. Solo lo usan Fluentd y Kibana, desde dentro; para mirarlo, `kubectl exec` en su pod.
 - **Kibana:** `ELASTICSEARCH_HOSTS: http://elasticsearch:9200`, y una `readinessProbe` a `/api/status`, que responde 503 hasta que su web funciona.
+- **Memoria pedida y máxima para Elasticsearch y Kibana (`resources`, desde el 09/12/2026).**
+  - **Por qué:** se probó en un cluster kubeadm con workers de 2 GB, con 1 GB de heap y sin `resources`. Elasticsearch dejó sin memoria a su worker, y el nodo entero se colgó: `NotReady`, sin contestar ni por `ssh`. Kubernetes movió sus pods al otro worker.
+  - **Sin `requests`,** el planificador no sabe cuánta memoria necesita cada pod y los reparte por número. **Sin `limits`,** nadie para al contenedor que se pasa.
+  - **Ahora piden 1 GiB.** El planificador solo los pone en un nodo con esa memoria libre, y en workers de 2 GB no caben juntos.
+  - **Su máximo es 1,5 GiB en Elasticsearch y 1,25 GiB en Kibana.** Si se pasan, Kubernetes reinicia ese contenedor, sin tocar el nodo.
+    - Elasticsearch usa unos 1000 MB en un worker de 2 CPUs y unos 1100 en kind. Parte de la diferencia es que el nodo de kind ve todas las CPU del PC, y Elasticsearch prepara sus grupos de hilos según las CPU que ve.
+    - Con 1,25 GiB, en kind le quedaban solo unos 240 MB de margen. Kibana usa unos 700 MB.
+  - **En kind no cambia nada:** el nodo tiene la RAM del PC.
 - **Un Deployment por contenedor,** como recomienda el profesor: la base de datos y la aplicación nunca en el mismo pod.
 - **NodePort para Adminer, Apache y Kibana, ClusterIP para PHP, PostgreSQL y Elasticsearch:** se mantiene lo de la parte 5, donde solo se publicaban Adminer, Apache y Kibana (Fluentd y Elasticsearch, solo en `127.0.0.1`: el 24224 para el Docker del propio PC, que aquí no hace falta porque Fluentd no recibe nada por la red, y el 9200 para comprobar los índices, que aquí se abre cuando hace falta con `kubectl port-forward`). En un cluster de varias máquinas, los NodePort 30091, 30092 y 30601 responden en la IP de cualquier nodo.
 - **Los puertos en el PC, con `extraPortMappings` de kind:** el nodo de kind es un contenedor de Docker, y sus NodePort no se ven desde el PC. `kind-ivan.yaml` le pide a Docker que publique el 9091, el 9092 y el 5601 del PC hacia los NodePort 30091, 30092 y 30601 del nodo, los mismos puertos que en la parte 5. Así se entra con http://localhost:9092 sin dejar abiertos cuatro `kubectl port-forward` (hasta el 04/12/2026 se hacía así). Solo se aplica al crear el cluster.
 - **Un script, `levantar.sh`, porque ninguna herramienta hace las dos cosas:** kind crea el cluster pero no despliega nada, y kubectl despliega pero no crea el cluster. El script son esas dos órdenes y la espera, para levantar la parte con un solo comando, como `docker compose up` en la parte 5. `set -euo pipefail` lo para en la primera orden que falle. Si el cluster ya existe, se salta `kind create cluster` y solo despliega, así sirve tanto desde cero como después de borrar solo lo desplegado (`kubectl delete -f`).
+  - **Si no hay kind (desde el 09/12/2026),** por ejemplo dentro del master de otro cluster, no crea nada.
+    - Comprueba que kubectl llega al cluster (`kubectl get nodes`), despliega y espera.
+    - Al terminar, escribe las direcciones con la IP del nodo donde está Apache. Vale la de cualquier nodo, por ser NodePort.
+    - Antes, sin kind se paraba en `kind create cluster` con `kind: command not found`.
+  - **La espera nombra los seis Deployments en lugar de usar `--all` (desde el 09/12/2026).** Con `--all` esperaría también a cualquier otro Deployment del namespace `ivan`, y en otro cluster puede haberlos.
 - **La espera es `kubectl wait --for=condition=Available`, no `kubectl rollout status`:** cada Deployment tiene un plazo (`progressDeadlineSeconds`, 600 segundos por defecto), y si en ese tiempo no queda listo, Kubernetes lo marca `ProgressDeadlineExceeded` y `rollout status` termina con error al momento, aunque se le haya dado `--timeout=20m`. Kubernetes sigue intentándolo después: solo es la espera la que se rinde. Pasó en casa (05/12/2026), creando el cluster desde cero con las descargas de Docker Hub muy lentas (la imagen de PHP tardó más de 12 minutos): el script acabó con error y PostgreSQL y PHP arrancaron un rato después. `kubectl wait` solo mira si el Deployment está disponible y espera de verdad hasta los 20 minutos. Para Fluentd, que es un DaemonSet y no tiene ese plazo, sigue `rollout status`.
 - **El código va dentro de las imágenes, no en un volumen,** como recomienda el enunciado.
 - **El disco de casa es lento para Elasticsearch:** en Docker Desktop, cada escritura sincronizada (`fsync`) tardaba unos 180 ms (medido con `dd … oflag=dsync` dentro del nodo), y Elasticsearch llegó a tardar 47 segundos en guardar su estado. Por eso, en casa, Kibana tarda unos minutos en su primer arranque y los índices tardan en volver a abrirse tras reiniciar Elasticsearch. No cambia nada del archivo: solo hay que esperar.
